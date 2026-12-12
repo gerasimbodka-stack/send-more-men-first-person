@@ -370,4 +370,4 @@ if ($FirstPersonHooksOnly) { exit 0 }
 if (Test-Path $modsDst) { Remove-Item $modsDst -Recurse -Force }
 Copy-Item $modsSrc $modsDst -Recurse -Force
 Write-Host "[OK] Installed mods/ to $modsDst" -ForegroundColor Green
-Write-Host "Done! Launch SEND MORE MEN from Steam. Press F9 or Alt+N in Napoleonic battles for the mod menu." -ForegroundColor Cyan
+Write-Host "Done! Launch SEND MORE MEN from Steam. Press MAN VIEW in battle, click to lock mouse, and press [V] to cycle camera modes." -ForegroundColor Cyan
