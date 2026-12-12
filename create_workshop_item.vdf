@@ -16,9 +16,9 @@ Features:
 - Modern clean tactical HUD ([Alt+H]): compass, dynamic crosshair, hitmarker, HP/stamina/morale, ammo & reload bar, low-HP vignette
 
 1-Click Install (automatic vanilla backup):
-https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/tag/v1.0
+https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest
 
-Close SEND MORE MEN, run SMM-FirstPerson-AutoInstall.bat (or extract smm-first-person-v1.0.zip and run install_mod.bat).
+Close SEND MORE MEN, run SMM-FirstPerson-AutoInstall.bat (or extract Source code (zip) and run install_mod.bat).
 Run uninstall_mod.bat anytime to restore vanilla."
 	"changenote"		"Initial release v1.0"
 }
