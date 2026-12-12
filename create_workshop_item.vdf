@@ -1,0 +1,24 @@
+"workshopitem"
+{
+	"appid"		"5571410"
+	"publishedfileid"		"0"
+	"contentfolder"		"C:\\Users\\Admin\\.gemini\\antigravity\\scratch\\smm-first-person\\workshop_content"
+	"previewfile"		"C:\\Users\\Admin\\.gemini\\antigravity\\scratch\\smm-first-person\\assets\\workshop_preview.jpg"
+	"visibility"		"0"
+	"title"		"FIRST-PERSON MODE (True FPS Camera + Viewmodels)"
+	"description"		"A true eye-level First-Person Shooter camera, animated weapon viewmodels, pointer-lock mouse look, and modern tactical HUD for SEND MORE MEN (MAN VIEW).
+
+Features:
+- True First-Person camera (FOV 72, eye-level + head-bob + recoil + hidden player sprite)
+- Toggle camera anytime with [V]: FIRST-PERSON -> SHOULDER -> VANILLA
+- Animated first-person hands & weapons matching your soldier's gear (musket/bayonet, rifle, sword & shield, spear)
+- Smooth pointer-lock 360 mouse look & WASD movement relative to camera view
+- Modern clean tactical HUD ([Alt+H]): compass, dynamic crosshair, hitmarker, HP/stamina/morale, ammo & reload bar, low-HP vignette
+
+1-Click Install (automatic vanilla backup):
+https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/tag/v1.0
+
+Close SEND MORE MEN, run SMM-FirstPerson-AutoInstall.bat (or extract smm-first-person-v1.0.zip and run install_mod.bat).
+Run uninstall_mod.bat anytime to restore vanilla."
+	"changenote"		"Initial release v1.0"
+}

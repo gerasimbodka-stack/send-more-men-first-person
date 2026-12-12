@@ -1,0 +1,12 @@
+{
+  "name": "First-Person Mode Mod Loader",
+  "version": "1.0.0",
+  "mods": [
+    {
+      "id": "first-person",
+      "name": "First-Person Mode (True FPS Camera, Viewmodels & Tactical HUD)",
+      "entry": "./first-person/index.js",
+      "enabled": true
+    }
+  ]
+}
