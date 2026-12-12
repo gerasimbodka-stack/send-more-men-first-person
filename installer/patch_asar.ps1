@@ -242,8 +242,14 @@ function Patch-IndexHtml {
     $Text = $Text.Replace($cmdTarget, $cmdRepl)
   }
   # Lift vanilla 1,000-man army size cap to 10,000 per side
-  if ($Text.Contains("GX=1e3")) {
-    $Text = $Text.Replace("GX=1e3", "GX=1e4")
+  if ($latest) {
+    if ($Text.Contains("ZX=1e3")) {
+      $Text = $Text.Replace("ZX=1e3", "ZX=1e4")
+    }
+  } else {
+    if ($Text.Contains("GX=1e3")) {
+      $Text = $Text.Replace("GX=1e3", "GX=1e4")
+    }
   }
   # Optional true First-Person camera override hook
   $camTarget = "fT.lookAt(jg.tx,jg.ty,jg.tz),fT.updateMatrixWorld(),"
