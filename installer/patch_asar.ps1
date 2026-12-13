@@ -182,11 +182,21 @@ function Patch-IndexHtml {
     $jitTarget = '}finally{ga(),mke.on&&('
     $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);ga(),mke.on&&('
   }
-  if (-not $Text.Contains($jitTarget)) { throw "Could not locate jit finally block in app/index.html" }
+  $currentEnd = 'window.__dbg.knobs={grade:US,lod:TLe,grass:e=>CLe=e,fit:I5};'
+  $current = $Text.Contains($currentEnd)
+  if ($current) {
+    $jitTarget = '}finally{Ha(),hCe.on&&('
+    $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);Ha(),hCe.on&&('
+  }
+  if ($Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -lt 0 -or
+      $Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -ne $Text.LastIndexOf($jitTarget, [StringComparison]::Ordinal)) {
+    throw 'Unsupported SEND MORE MEN build: expected one simulation hook in app/index.html. Check GitHub for a compatibility update.'
+  }
   $Text = $Text.Replace($jitTarget, $jitRepl)
 
   $endTarget = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};"
   if ($latest) { $endTarget = 'window.__dbg.knobs={grade:HS,lod:gbe,grass:e=>vbe=e,fit:e5};' }
+  if ($current) { $endTarget = $currentEnd }
   if (-not $Text.Contains($endTarget)) { throw "Could not locate window.__dbg.knobs in app/index.html" }
   $bridge = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};" +
     "window.__smmMod={" +
@@ -233,6 +243,27 @@ function Patch-IndexHtml {
       'get Wn(){return Wn},get mc(){return mc}};' +
       "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
   }
+  if ($current) {
+    $bridge = $endTarget + 'window.__smmMod={' +
+      'get Bb(){return Kb},get wt(){return xt},get Pt(){return Gt},get Gt(){return Ft},get Jt(){return Zt},' +
+      'get ub(){return bb},get Sb(){return Db},get bX(){return A$},get qX(){return g$},get She(){return tde},' +
+      'get Uc(){return Gc},get Kb(){return sL},get Ba(){return ya},get Mbe(){return nke},get wbe(){return hke},' +
+      'get ybe(){return cke},get Gbe(){return Rke},get QRe(){return Tue},get M3(){return o5},get D3(){return s5},' +
+      'get ML(){return VL},get BL(){return QL},get sx(){return Ux},get tx(){return Dx},get eS(){return ES},' +
+      'get rS(){return uS},get MO(){return xO},get tS(){return cS},get sS(){return SS},get sL(){return mL},' +
+      'get SL(){return UL},get jn(){return zn},get Jn(){return Zn},get Ra(){return Sa},get qn(){return Xn},' +
+      'get md(){return Ld},get Hb(){return xb},get rk(){return pk},get dk(){return Lk},get sv(){return Bv},' +
+      'get wv(){return _v},get yv(){return rV},get Bv(){return Xv},get yC(){return eU},get wC(){return JC},' +
+      'get fU(){return QU},get A_(){return C_},get CX(){return o$},get r_(){return x_},get xhe(){return Dde},' +
+      'get Fhe(){return kde},get lee(){return Yee},get yhe(){return pde},get phe(){return ade},get Vhe(){return Bde},' +
+      'get Dx(){return _x},get Sx(){return Vx},get Jx(){return pP},get px(){return xx},get I(){return I},' +
+      'get uhe(){return Ade},get vhe(){return Ude},get Whe(){return Cde},get zU(){return lB},get xC(){return ZC},' +
+      'get aU(){return SU},get oU(){return uU},get YC(){return lU},get KC(){return EU},get jC(){return nU},' +
+      'get VC(){return eU},get Ibe(){return XLe},get Np(){return Cp},get mp(){return Up},get SQ(){return KQ},' +
+      'get uQ(){return jQ},get ka(){return Ca},get Ed(){return ud},get cd(){return Od},get Fn(){return Wn},' +
+      'get Wn(){return vn},get mc(){return Mc}};' +
+      "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
+  }
   $Text = $Text.Replace($endTarget, $bridge)
 
   # Fix vanilla Custom Battle bug where "off" (AI commands both sides) wasn't restored
@@ -242,7 +273,9 @@ function Patch-IndexHtml {
     $Text = $Text.Replace($cmdTarget, $cmdRepl)
   }
   # Lift vanilla 1,000-man army size cap to 10,000 per side
-  if ($latest) {
+  if ($current) {
+    $Text = $Text.Replace('new URLSearchParams(Ea),h$=1e3', 'new URLSearchParams(Ea),h$=1e4')
+  } elseif ($latest) {
     if ($Text.Contains("ZX=1e3")) {
       $Text = $Text.Replace("ZX=1e3", "ZX=1e4")
     }
@@ -257,6 +290,10 @@ function Patch-IndexHtml {
   if ($latest) {
     $camTarget = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),'
     $camRepl = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),(window.__smmCamOverride&&window.__smmCamOverride(MT,e)),'
+  }
+  if ($current) {
+    $camTarget = 'BT.lookAt(tH.tx,tH.ty,tH.tz),BT.updateMatrixWorld(),'
+    $camRepl = $camTarget + '(window.__smmCamOverride&&window.__smmCamOverride(BT,e)),'
   }
   if (-not $Text.Contains($camTarget)) { throw "Could not locate game camera update." }
   if ($Text.Contains($camTarget) -and -not $Text.Contains("__smmCamOverride")) {

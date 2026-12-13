@@ -1,4 +1,4 @@
-# SEND MORE MEN — FIRST-PERSON MODE (v1.0)
+# SEND MORE MEN — FIRST-PERSON MODE
 
 **A true eye-level First-Person Shooter camera, animated weapon viewmodels, pointer-lock mouse-look, and modern tactical HUD for *SEND MORE MEN* (`MAN VIEW`).**
 
@@ -10,14 +10,14 @@
 * **Pointer-Lock Mouse Look & WASD Steering:** Click the canvas in `MAN VIEW` to lock the cursor and aim smoothly in 360° (press `ESC` to release).
 * **Modern Tactical Shooter HUD (`[Alt+H]`):** Minimalist top compass, dynamic crosshair, hitmarker flash, bottom-left HP/stamina/morale card, bottom-right weapon/ammo/reload bar, and low-HP/damage vignette. Hidden outside `MAN VIEW`.
 
-## 1-Click Install
+## 1-Click Install (Windows / Steam)
 1. Close **SEND MORE MEN**.
-2. Download and run **`SMM-FirstPerson-AutoInstall.bat`** (or extract **`Source code (zip)`** from [Latest Release](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest) and run **`install_mod.bat`**).
+2. [Download the auto-installer](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest/download/SMM-FirstPerson-AutoInstall.bat) and double-click it (or extract **`Source code (zip)`** from [Latest Release](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest) anywhere outside the game folder and run **`install_mod.bat`**).
 3. Launch via Steam, enter any battle, and press **MAN VIEW**!
    * Click canvas: lock mouse for 360° aim
    * `V`: cycle camera (`FIRST-PERSON` → `SHOULDER` → `VANILLA`)
    * `Alt+H`: toggle tactical HUD
-4. Run **`uninstall_mod.bat`** anytime to restore vanilla.
+4. To update the mod, close the game and run the auto-installer again. To restore vanilla, run **`uninstall_mod.bat`** from the extracted ZIP.
 
 ## Screenshots
 
