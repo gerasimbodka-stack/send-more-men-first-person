@@ -1,3 +1,18 @@
+function Find-Near {
+  param([string]$Text, [string]$Anchor, [int]$Pre, [int]$Post, [string]$Pattern, [string]$Label)
+  $pos = 0
+  while ($true) {
+    $idx = $Text.IndexOf($Anchor, $pos)
+    if ($idx -lt 0) { break }
+    $s = [Math]::Max(0, $idx - $Pre)
+    $l = [Math]::Min($Pre + $Anchor.Length + $Post, $Text.Length - $s)
+    $m = [regex]::Match($Text.Substring($s, $l), $Pattern)
+    if ($m.Success) { return $m }
+    $pos = $idx + $Anchor.Length
+  }
+  throw "FPS hooks: could not locate $Label"
+}
+
 function Add-FirstPersonHooks {
   param([string]$Text)
 
@@ -5,59 +20,64 @@ function Add-FirstPersonHooks {
     return $Text
   }
 
-  # Detect latest build (build 27334016+)
-  $latest = $Text.Contains('window.__dbg.knobs={grade:HS,lod:gbe,grass:e=>vbe=e,fit:e5};')
-  if (-not $latest) {
-    Write-Host "[WARN] first_person_hooks.ps1: legacy build detected; skipping latest-specific FPS hooks." -ForegroundColor Yellow
-    return $Text
-  }
+  $mDraw  = Find-Near $Text '=function(){const e=this.hFall' 60 30 'const [A-Za-z0-9_$]+=([A-Za-z0-9_$]+)\.prototype\.draw;\1\.prototype\.draw=function\(\)\{const e=this\.hFall' 'unit draw prototype'
+  $mUnit  = Find-Near $Text '.pcU:' 40 15 '([A-Za-z0-9_$]+)=\(\)=>([A-Za-z0-9_$]+)\.on\?\2\.pcU:' 'fpsUnit getter'
+  $mCtrl  = Find-Near $Text '[0].u===e?' 45 15 'const ([A-Za-z0-9_$]+)=e=>e\?[A-Za-z0-9_$]+\[0\]\.u===e\?' 'fpsControl helper'
+  $mClear = Find-Near $Text '.keys.clear()' 50 10 'function ([A-Za-z0-9_$]+)\(\)\{[A-Za-z0-9_$]+\.keys\.clear\(\)' 'fpsClear helper'
+  $mCmd   = Find-Near $Text '.ar]),' 35 45 '\(\[g,H\]=\[([A-Za-z0-9_$]+)\.ah,\1\.ar\]\),\1\.ah=g,\1\.ar=H\}\(A\),' 'command update'
+  $mBits  = Find-Near $Text '.latch|=' 30 30 '([A-Za-z0-9_$]+)\.latch\|=([A-Za-z0-9_$]+)\.STRIKE' 'input bits object'
+  $mRng   = Find-Near $Text 'let[t,A,n]=function(e){' 40 30 'function ([A-Za-z0-9_$]+)\(e\)\{let\[t,A,n\]=function\(e\)\{' 'rangedTarget helper'
 
-  # 1. Expose M.fps* helpers on window.__smmMod
+  $unitCls    = $mDraw.Groups[1].Value
+  $fpsUnitFn  = $mUnit.Groups[1].Value
+  $netObj     = $mUnit.Groups[2].Value
+  $fpsCtrlFn  = $mCtrl.Groups[1].Value
+  $fpsClearFn = $mClear.Groups[1].Value
+  $inpObj     = $mCmd.Groups[1].Value
+  $bitsObj    = $mBits.Groups[2].Value
+
+  $mInpFn = Find-Near $Text "$inpObj.on&&" 40 40 "const ([A-Za-z0-9_$]+)=\(\)=>$inpObj\.on&&[A-Za-z0-9_$]+\(\)&&" 'fpsInput helper'
+  $fpsInputFn = $mInpFn.Groups[1].Value
+
+  $mAxe = Find-Near $Text "$fpsInputFn()&&!" 45 45 "function ([A-Za-z0-9_$]+)\(e\)\{if\($fpsInputFn\(\)&&![A-Za-z0-9_$]+\(e\.target\)&&\(" 'pointerdown handler'
+
+  $moveAnchor = 'addEventListener("pointermove",e=>{e.button>=0&&e.button<=2&&'
+  if (-not $Text.Contains($moveAnchor)) { throw "FPS hooks: could not locate pointermove handler" }
+
+  $keyAnchor = 'addEventListener("keydown",e=>{const t=e.code;if("F1"!==t)'
+  if (-not $Text.Contains($keyAnchor)) { throw "FPS hooks: could not locate keydown handler" }
+
   $modMarker = 'window.__smmMod={'
-  $modRepl = 'window.__smmMod={fpsUnit:()=>Hwe(),fpsInput:()=>Iwe(),fpsLocal:()=>!(void 0!==VPe&&VPe.on),fpsControl:e=>oBe(e),fpsClear:()=>sxe(),fpsUnobstructed:()=>!0,'
   if (-not $Text.Contains($modMarker)) { throw "FPS hooks: could not locate window.__smmMod={" }
-  if (-not $Text.Contains('fpsUnit:()=>Hwe()')) {
+  if (-not $Text.Contains('fpsUnit:()=>')) {
+    $modRepl = "window.__smmMod={fpsUnit:()=>$fpsUnitFn(),fpsInput:()=>$fpsInputFn(),fpsLocal:()=>!(void 0!==$netObj&&$netObj.on),fpsControl:e=>$fpsCtrlFn(e),fpsClear:()=>$fpsClearFn(),fpsUnobstructed:()=>!0,"
     $Text = $Text.Replace($modMarker, $modRepl)
   }
 
-  # 2. Hide player's own 3D sprite in FIRST-PERSON mode
-  $drawTarget = 'const IDt=Pb.prototype.draw;Pb.prototype.draw=function(){'
-  $drawRepl = 'const IDt=Pb.prototype.draw;Pb.prototype.draw=function(){if(this===window.__smmFpsHiddenUnit)return;'
-  if (-not $Text.Contains($drawTarget)) { throw "FPS hooks: could not locate Pb.prototype.draw" }
-  $Text = $Text.Replace($drawTarget, $drawRepl)
+  $drawOld = $mDraw.Value
+  $drawNew = $drawOld -replace 'function\(\)\{', 'function(){if(this===window.__smmFpsHiddenUnit)return;'
+  $Text = $Text.Replace($drawOld, $drawNew)
 
-  # 3. Pointer-down hook in Axe(e)
-  $axeTarget = 'function Axe(e){if(Iwe()&&!$we(e.target)&&('
-  $axeRepl = 'function Axe(e){if(window.__smmFps&&window.__smmFps.passThroughPointer&&window.__smmFps.passThroughPointer(e))return;if(window.__smmFps&&window.__smmFps.pointer&&window.__smmFps.pointer(e,Swe,eBe))return;if(Iwe()&&!$we(e.target)&&('
-  if (-not $Text.Contains($axeTarget)) { throw "FPS hooks: could not locate Axe(e)" }
-  $Text = $Text.Replace($axeTarget, $axeRepl)
+  $axeOld = $mAxe.Value
+  $axeFn = $mAxe.Groups[1].Value
+  $axeNew = "function $axeFn(e){if(window.__smmFps&&window.__smmFps.passThroughPointer&&window.__smmFps.passThroughPointer(e))return;if(window.__smmFps&&window.__smmFps.pointer&&window.__smmFps.pointer(e,$inpObj,$bitsObj))return;" + $axeOld.Substring("function $axeFn(e){".Length)
+  $Text = $Text.Replace($axeOld, $axeNew)
 
-  # 4. Pointer-move hook (360-degree mouse look when pointer-locked)
-  $moveTarget = 'addEventListener("pointermove",e=>{e.button>=0&&e.button<=2&&'
-  $moveRepl = 'addEventListener("pointermove",e=>{if(window.__smmFps&&(!window.__smmFps.passThroughPointer||!window.__smmFps.passThroughPointer(e))&&window.__smmFps.move&&window.__smmFps.move(e,Swe,eBe))return;e.button>=0&&e.button<=2&&'
-  if (-not $Text.Contains($moveTarget)) { throw "FPS hooks: could not locate pointermove handler" }
-  $Text = $Text.Replace($moveTarget, $moveRepl)
+  $moveNew = "addEventListener(""pointermove"",e=>{if(window.__smmFps&&(!window.__smmFps.passThroughPointer||!window.__smmFps.passThroughPointer(e))&&window.__smmFps.move&&window.__smmFps.move(e,$inpObj,$bitsObj))return;e.button>=0&&e.button<=2&&"
+  $Text = $Text.Replace($moveAnchor, $moveNew)
 
-  # 5. Keydown hook (V cycles camera, Alt+H toggles HUD, Escape releases lock)
-  # Inject right before if("F1"!==t) without altering inner if/else pairing
-  $keySafeTarget = 'addEventListener("keydown",e=>{const t=e.code;if("F1"!==t)'
-  $keySafeRepl = 'addEventListener("keydown",e=>{const t=e.code;if(Swe.on&&window.__smmFps){if(window.__smmFps.passThroughKey&&window.__smmFps.passThroughKey(e))return;if("Escape"===t&&window.__smmFps.escape&&window.__smmFps.escape(e))return;if(window.__smmFps.key&&window.__smmFps.key(e))return}if("F1"!==t)'
-  if (-not $Text.Contains($keySafeTarget)) { throw "FPS hooks: could not locate keydown handler" }
-  $Text = $Text.Replace($keySafeTarget, $keySafeRepl)
+  $keyNew = "addEventListener(""keydown"",e=>{const t=e.code;if($inpObj.on&&window.__smmFps){if(window.__smmFps.passThroughKey&&window.__smmFps.passThroughKey(e))return;if(""Escape""===t&&window.__smmFps.escape&&window.__smmFps.escape(e))return;if(window.__smmFps.key&&window.__smmFps.key(e))return}if(""F1""!==t)"
+  $Text = $Text.Replace($keyAnchor, $keyNew)
 
-  # 6. Command override hook (packs yaw + pitch into Swe.ah / Swe.ar)
-  $cmdTarget = '([g,H]=[Swe.ah,Swe.ar]),Swe.ah=g,Swe.ar=H}(A),'
-  $cmdRepl = '([g,H]=[Swe.ah,Swe.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command(A,Swe.k);_f&&(Swe.k=_f[0],g=_f[1],H=_f[2])})(),Swe.ah=g,Swe.ar=H}(A),'
-  if (-not $Text.Contains($cmdTarget)) { throw "FPS hooks: could not locate Swe.ah command update" }
-  $Text = $Text.Replace($cmdTarget, $cmdRepl)
+  $cmdOld = $mCmd.Value
+  $cmdNew = "([g,H]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command(A,$inpObj.k);_f&&($inpObj.k=_f[0],g=_f[1],H=_f[2])})(),$inpObj.ah=g,$inpObj.ar=H}(A),"
+  $Text = $Text.Replace($cmdOld, $cmdNew)
 
-  # 7. Ranged target override hook (aims gun along FPS camera ray)
-  $rngTarget = 'function vBe(e){let[t,A,n]=function(e){'
-  $rngRepl = 'function vBe(e){let[t,A,n]=function(e){const _fr=window.__smmFps&&window.__smmFps.rangedTarget&&window.__smmFps.rangedTarget(e);if(_fr)return _fr;'
-  if (-not $Text.Contains($rngTarget)) { throw "FPS hooks: could not locate vBe ranged target" }
-  $Text = $Text.Replace($rngTarget, $rngRepl)
+  $rngOld = $mRng.Value
+  $rngNew = $rngOld + 'const _fr=window.__smmFps&&window.__smmFps.rangedTarget&&window.__smmFps.rangedTarget(e);if(_fr)return _fr;'
+  $Text = $Text.Replace($rngOld, $rngNew)
 
-  # Mark as patched (safe JS comment in script tag)
   $Text = $Text.Replace('window.__smmMod={', '/* smm-fps-hooks */window.__smmMod={')
+  Write-Host ("[OK] Auto-detected FPS hooks: unit={0} input={1} ctrl={2} clear={3} inpObj={4} bits={5}" -f $unitCls, $fpsUnitFn, $fpsCtrlFn, $fpsClearFn, $inpObj, $bitsObj) -ForegroundColor Green
   return $Text
 }
