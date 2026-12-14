@@ -185,157 +185,34 @@ function Patch-MainJs {
 
 function Patch-IndexHtml {
   param([string]$Text)
-  $jitTarget = "}finally{ga(),wLe.on&&("
-  $jitRepl = "}finally{window.__smmOnStep&&window.__smmOnStep(e);ga(),wLe.on&&("
-  $latest = $Text.Contains('window.__dbg.knobs={grade:HS,lod:gbe,grass:e=>vbe=e,fit:e5};')
-  if ($latest) {
-    $jitTarget = '}finally{ga(),mke.on&&('
-    $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);ga(),mke.on&&('
+  # The game renames its internals in every update, so each spot is found by its shape, not by name
+  function Find-One([string]$Source, [string]$Pattern, [string]$Label) {
+    $m = [regex]::Match($Source, $Pattern)
+    if (-not $m.Success) { throw "The game was updated and this mod version does not fit it yet ($Label). Wait for a mod update." }
+    return $m
   }
-  $currentEnd = 'window.__dbg.knobs={grade:US,lod:TLe,grass:e=>CLe=e,fit:I5};'
-  $current = $Text.Contains($currentEnd)
-  if ($current) {
-    $jitTarget = '}finally{Ha(),hCe.on&&('
-    $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);Ha(),hCe.on&&('
-  }
-  $v1113End = 'window.__dbg.knobs={grade:Uu,lod:xLe,grass:e=>_Le=e,fit:I5};'
-  $v1113 = $Text.Contains($v1113End)
-  if ($v1113) {
-    $jitTarget = '}finally{Ha(),yCe.on&&('
-    $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);Ha(),yCe.on&&('
-  }
-  if ($Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -lt 0 -or
-      $Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -ne $Text.LastIndexOf($jitTarget, [StringComparison]::Ordinal)) {
-    throw 'Unsupported SEND MORE MEN build: expected one simulation hook in app/index.html. Check GitHub for a compatibility update.'
-  }
-  $Text = $Text.Replace($jitTarget, $jitRepl)
 
-  $endTarget = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};"
-  if ($latest) { $endTarget = 'window.__dbg.knobs={grade:HS,lod:gbe,grass:e=>vbe=e,fit:e5};' }
-  if ($current) { $endTarget = $currentEnd }
-  if ($v1113) { $endTarget = $v1113End }
-  if (-not $Text.Contains($endTarget)) { throw "Could not locate window.__dbg.knobs in app/index.html" }
-  $bridge = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};" +
-    "window.__smmMod={" +
-    "get Bb(){return Bb},get wt(){return wt},get Pt(){return Pt},get Gt(){return Gt},get Jt(){return Jt}," +
-    "get ub(){return ub},get Sb(){return Sb},get bX(){return bX},get qX(){return qX},get She(){return She}," +
-    "get Uc(){return Uc},get Kb(){return Kb},get Ba(){return Ba},get Mbe(){return Mbe}," +
-    "get wbe(){return wbe},get ybe(){return ybe},get Gbe(){return Gbe},get QRe(){return QRe}," +
-    "get M3(){return M3},get D3(){return D3},get ML(){return ML},get BL(){return BL}," +
-    "get sx(){return sx},get tx(){return tx},get eS(){return eS},get rS(){return rS},get MO(){return MO}," +
-    "get tS(){return tS},get sS(){return sS},get sL(){return sL},get SL(){return SL}," +
-    "get jn(){return jn},get Jn(){return Jn},get Ra(){return Ra},get qn(){return qn}," +
-    "get md(){return md},get Hb(){return Hb},get rk(){return rk},get dk(){return dk}," +
-    "get sv(){return sv},get wv(){return wv},get yv(){return yv},get Bv(){return Bv}," +
-    "get yC(){return yC},get wC(){return wC},get fU(){return fU},get A_(){return A_}," +
-    "get CX(){return CX},get r_(){return r_},get xhe(){return xhe},get Fhe(){return Fhe}," +
-    "get lee(){return lee},get yhe(){return yhe},get phe(){return phe},get Vhe(){return Vhe}," +
-    "get Dx(){return Dx},get Sx(){return Sx},get Jx(){return Jx},get px(){return px}," +
-    "get I(){return I},get uhe(){return uhe},get vhe(){return vhe},get Whe(){return Whe}," +
-    "get zU(){return zU},get xC(){return xC},get aU(){return aU},get oU(){return oU}," +
-    "get YC(){return YC},get KC(){return KC},get jC(){return jC},get VC(){return VC}," +
-    "get Ibe(){return Ibe},get Np(){return Np},get mp(){return mp},get SQ(){return SQ}," +
-    "get uQ(){return uQ},get ka(){return ka},get Ed(){return Ed},get cd(){return cd}," +
-    "get Fn(){return Fn},get Wn(){return Wn},get mc(){return mc}" +
-    "};" +
+  $mJit = Find-One $Text '\}finally\{(?=[A-Za-z0-9_$]+\(\),[A-Za-z0-9_$]+\.on&&\()' 'simulation step'
+  $Text = $Text.Replace($mJit.Value, '}finally{window.__smmOnStep&&window.__smmOnStep(e);')
+
+  $endTarget = (Find-One $Text 'window\.__dbg\.knobs=\{grade:[^}]+\};' 'debug knobs').Value
+  $sBb = (Find-One $Text 'const [A-Za-z0-9_$]+=([A-Za-z0-9_$]+)\.prototype\.draw;\1\.prototype\.draw=function\(\)\{const e=this\.hFall' 'unit class').Groups[1].Value
+  $sGt = (Find-One $Text '([A-Za-z0-9_$]+)=\{bow:\{proj:"arrow"' 'weapon table').Groups[1].Value
+  $sMd = (Find-One $Text 'e\.y=Math\.max\(e\.y,([A-Za-z0-9_$]+)\(e\.x,e\.z\)\)' 'terrain height').Groups[1].Value
+  $bridge = $endTarget + "window.__smmMod={get Bb(){return $sBb},get Gt(){return $sGt},get md(){return $sMd}};" +
     "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
-  if ($latest) {
-    $bridge = $endTarget + 'window.__smmMod={' +
-      'get Bb(){return Pb},get wt(){return wt},get Pt(){return Pt},get Gt(){return Gt},get Jt(){return Jt},' +
-      'get ub(){return Nb},get Sb(){return Ib},get bX(){return GX},get qX(){return s$},get She(){return xhe},' +
-      'get Uc(){return yc},get Kb(){return Zb},get Ba(){return Ba},get Mbe(){return dLe},get wbe(){return mLe},' +
-      'get ybe(){return NLe},get Gbe(){return HLe},get QRe(){return gSe},get M3(){return F3},get D3(){return W3},' +
-      'get ML(){return kL},get BL(){return PL},get sx(){return Rx},get tx(){return Ex},get eS(){return nS},' +
-      'get rS(){return ES},get MO(){return LO},get tS(){return aS},get sS(){return lS},get sL(){return EL},' +
-      'get SL(){return IL},get jn(){return jn},get Jn(){return Jn},get Ra(){return Ra},get qn(){return qn},' +
-      'get md(){return Hd},get Hb(){return Lb},get rk(){return rk},get dk(){return uk},get sv(){return Rv},' +
-      'get wv(){return wv},get yv(){return Yv},get Bv(){return Bv},get yC(){return VC},get wC(){return wC},' +
-      'get fU(){return UU},get A_(){return d_},get CX(){return vX},get r_(){return O_},get xhe(){return rde},' +
-      'get Fhe(){return Ede},get lee(){return fee},get yhe(){return ede},get phe(){return Fhe},get Vhe(){return dde},' +
-      'get Dx(){return xx},get Sx(){return Hx},get Jx(){return AP},get px(){return px},get I(){return I},' +
-      'get uhe(){return Phe},get vhe(){return hde},get Whe(){return cde},get zU(){return zU},get xC(){return xC},' +
-      'get aU(){return aU},get oU(){return oU},get YC(){return XC},get KC(){return $C},get jC(){return jC},' +
-      'get VC(){return VC},get Ibe(){return rLe},get Np(){return gp},get mp(){return Hp},get SQ(){return MQ},' +
-      'get uQ(){return DQ},get ka(){return ka},get Ed(){return dd},get cd(){return Td},get Fn(){return Fn},' +
-      'get Wn(){return Wn},get mc(){return mc}};' +
-      "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
-  }
-  if ($current) {
-    $bridge = $endTarget + 'window.__smmMod={' +
-      'get Bb(){return Kb},get wt(){return xt},get Pt(){return Gt},get Gt(){return Ft},get Jt(){return Zt},' +
-      'get ub(){return bb},get Sb(){return Db},get bX(){return A$},get qX(){return g$},get She(){return tde},' +
-      'get Uc(){return Gc},get Kb(){return sL},get Ba(){return ya},get Mbe(){return nke},get wbe(){return hke},' +
-      'get ybe(){return cke},get Gbe(){return Rke},get QRe(){return Tue},get M3(){return o5},get D3(){return s5},' +
-      'get ML(){return VL},get BL(){return QL},get sx(){return Ux},get tx(){return Dx},get eS(){return ES},' +
-      'get rS(){return uS},get MO(){return xO},get tS(){return cS},get sS(){return SS},get sL(){return mL},' +
-      'get SL(){return UL},get jn(){return zn},get Jn(){return Zn},get Ra(){return Sa},get qn(){return Xn},' +
-      'get md(){return Ld},get Hb(){return xb},get rk(){return pk},get dk(){return Lk},get sv(){return Bv},' +
-      'get wv(){return _v},get yv(){return rV},get Bv(){return Xv},get yC(){return eU},get wC(){return JC},' +
-      'get fU(){return QU},get A_(){return C_},get CX(){return o$},get r_(){return x_},get xhe(){return Dde},' +
-      'get Fhe(){return kde},get lee(){return Yee},get yhe(){return pde},get phe(){return ade},get Vhe(){return Bde},' +
-      'get Dx(){return _x},get Sx(){return Vx},get Jx(){return pP},get px(){return xx},get I(){return I},' +
-      'get uhe(){return Ade},get vhe(){return Ude},get Whe(){return Cde},get zU(){return lB},get xC(){return ZC},' +
-      'get aU(){return SU},get oU(){return uU},get YC(){return lU},get KC(){return EU},get jC(){return nU},' +
-      'get VC(){return eU},get Ibe(){return XLe},get Np(){return Cp},get mp(){return Up},get SQ(){return KQ},' +
-      'get uQ(){return jQ},get ka(){return Ca},get Ed(){return ud},get cd(){return Od},get Fn(){return Wn},' +
-      'get Wn(){return vn},get mc(){return Mc}};' +
-      "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
-  }
-  if ($v1113) {
-    $bridge = $endTarget + 'window.__smmMod={' +
-      'get Bb(){return Kb},get wt(){return xt},get Pt(){return Gt},get Gt(){return Ft},get Jt(){return Zt},' +
-      'get ub(){return bb},get Sb(){return Db},get bX(){return A$},get qX(){return g$},get She(){return ide},' +
-      'get Uc(){return Gc},get Kb(){return sL},get Ba(){return ya},get Mbe(){return Hke},get wbe(){return yke},' +
-      'get ybe(){return Bke},get Gbe(){return Pke},get QRe(){return mSe},get M3(){return o5},get D3(){return s5},' +
-      'get ML(){return VL},get BL(){return QL},get sx(){return Ux},get tx(){return Dx},get eS(){return Eu},' +
-      'get rS(){return Su},get MO(){return xO},get tS(){return cu},get sS(){return uu},get sL(){return mL},' +
-      'get SL(){return UL},get jn(){return zn},get Jn(){return Zn},get Ra(){return ua},get qn(){return Xn},' +
-      'get md(){return Ld},get Hb(){return xb},get rk(){return pk},get dk(){return Lk},get sv(){return Bv},' +
-      'get wv(){return _v},get yv(){return rV},get Bv(){return Xv},get yC(){return eU},get wC(){return JC},' +
-      'get fU(){return QU},get A_(){return C_},get CX(){return o$},get r_(){return x_},get xhe(){return yde},' +
-      'get Fhe(){return Pde},get lee(){return zee},get yhe(){return Mde},get phe(){return cde},get Vhe(){return Wde},' +
-      'get Dx(){return _x},get Sx(){return Vx},get Jx(){return pP},get px(){return xx},get I(){return I},' +
-      'get uhe(){return lde},get vhe(){return Fde},get Whe(){return Gde},get zU(){return lB},get xC(){return ZC},' +
-      'get aU(){return uU},get oU(){return SU},get YC(){return lU},get KC(){return EU},get jC(){return nU},' +
-      'get VC(){return eU},get Ibe(){return pke},get Np(){return Cp},get mp(){return Up},get SQ(){return KQ},' +
-      'get uQ(){return jQ},get ka(){return Ca},get Ed(){return Sd},get cd(){return Od},get Fn(){return Wn},' +
-      'get Wn(){return vn},get mc(){return Mc}};' +
-      "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
-  }
   $Text = $Text.Replace($endTarget, $bridge)
 
   # Fix vanilla Custom Battle bug where "off" (AI commands both sides) wasn't restored
-  $cmdTarget = 'if(["A","B","both"].includes(e))return e'
-  $cmdRepl = 'if(["A","B","both","off"].includes(e))return e'
-  if ($Text.Contains($cmdTarget)) {
-    $Text = $Text.Replace($cmdTarget, $cmdRepl)
-  }
+  $Text = $Text.Replace('if(["A","B","both"].includes(e))return e', 'if(["A","B","both","off"].includes(e))return e')
   # Lift vanilla 1,000-man army size cap to 10,000 per side
-  if ($current -or $v1113) {
-    $Text = $Text.Replace('new URLSearchParams(Ea),h$=1e3', 'new URLSearchParams(Ea),h$=1e4')
-  } elseif ($latest) {
-    if ($Text.Contains("ZX=1e3")) {
-      $Text = $Text.Replace("ZX=1e3", "ZX=1e4")
-    }
-  } else {
-    if ($Text.Contains("GX=1e3")) {
-      $Text = $Text.Replace("GX=1e3", "GX=1e4")
-    }
-  }
-  # Optional true First-Person camera override hook
-  $camTarget = "fT.lookAt(jg.tx,jg.ty,jg.tz),fT.updateMatrixWorld(),"
-  $camRepl = "fT.lookAt(jg.tx,jg.ty,jg.tz),fT.updateMatrixWorld(),(window.__smmCamOverride&&window.__smmCamOverride(fT,e)),"
-  if ($latest) {
-    $camTarget = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),'
-    $camRepl = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),(window.__smmCamOverride&&window.__smmCamOverride(MT,e)),'
-  }
-  if ($current -or $v1113) {
-    $camTarget = 'BT.lookAt(tH.tx,tH.ty,tH.tz),BT.updateMatrixWorld(),'
-    $camRepl = $camTarget + '(window.__smmCamOverride&&window.__smmCamOverride(BT,e)),'
-  }
-  if (-not $Text.Contains($camTarget)) { throw "Could not locate game camera update." }
-  if ($Text.Contains($camTarget) -and -not $Text.Contains("__smmCamOverride")) {
-    $Text = $Text.Replace($camTarget, $camRepl)
+  $Text = [regex]::Replace($Text, '(new URLSearchParams\([A-Za-z0-9_$]+\),[A-Za-z0-9_$]+)=1e3', '${1}=1e4')
+
+  # First-Person camera override hook
+  $mCam = Find-One $Text '([A-Za-z0-9_$]+)\.lookAt\(([A-Za-z0-9_$]+)\.tx,\2\.ty,\2\.tz\),\1\.updateMatrixWorld\(\),' 'camera update'
+  if (-not $Text.Contains("__smmCamOverride")) {
+    $cam = $mCam.Groups[1].Value
+    $Text = $Text.Replace($mCam.Value, $mCam.Value + "(window.__smmCamOverride&&window.__smmCamOverride($cam,e)),")
   }
   return (Add-FirstPersonHooks -Text $Text)
 }
