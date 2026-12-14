@@ -12,7 +12,7 @@
 
 ## 1-Click Install (Windows / Steam)
 1. Close **SEND MORE MEN**.
-2. [Download the auto-installer](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest/download/SMM-FirstPerson-AutoInstall.bat) and double-click it (or extract **`Source code (zip)`** from [Latest Release](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest) anywhere outside the game folder and run **`install_mod.bat`**).
+2. [Download the auto-installer](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest/download/SMM-FirstPerson-AutoInstall.bat) and double-click it (or extract **`Source code (zip)`** from [Latest Release](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest) anywhere outside the game folder and run **`install_mod.bat`**). · [**Uninstall**](https://github.com/gerasimbodka-stack/send-more-men-first-person/releases/latest/download/SMM-Uninstall.bat)
 3. Launch via Steam, enter any battle, and press **MAN VIEW**!
    * Click canvas: lock mouse for 360° aim
    * `V`: cycle camera (`FIRST-PERSON` → `SHOULDER` → `VANILLA`)
