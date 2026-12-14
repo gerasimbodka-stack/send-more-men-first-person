@@ -91,11 +91,21 @@ if ($Uninstall) {
 if ($FirstPersonHooksOnly) {
   $backup = "$asarPath.before-fps"
   if (-not (Test-Path $backup)) { Copy-Item $asarPath $backup -ErrorAction Stop }
-} elseif (-not (Test-Path $bakPath)) {
-  Write-Host "Creating original backup: app.asar.bak..."
-  Copy-Item $asarPath $bakPath -Force
 } else {
-  Write-Host "Using existing original backup: app.asar.bak"
+  $installed = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($asarPath))
+  if ($installed.Contains('cloneWars.registerArmies(xt,Ft')) {
+    throw 'The Clone Wars mod is installed. Run its uninstall_mod.bat first, then install this mod.'
+  }
+  if (-not (Test-Path $bakPath)) {
+    Write-Host "Creating original backup: app.asar.bak..."
+    Copy-Item $asarPath $bakPath -Force
+  } elseif (-not $installed.Contains('window.__smmMod={')) {
+    # the game was updated or verified since the last install: keep its new archive, not the old one
+    Write-Host "Detected fresh/updated vanilla app.asar - refreshing app.asar.bak..." -ForegroundColor Yellow
+    Copy-Item $asarPath $bakPath -Force
+  } else {
+    Write-Host "Using existing original backup: app.asar.bak"
+  }
 }
 
 function Get-Sha256Hex {
@@ -188,6 +198,12 @@ function Patch-IndexHtml {
     $jitTarget = '}finally{Ha(),hCe.on&&('
     $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);Ha(),hCe.on&&('
   }
+  $v1113End = 'window.__dbg.knobs={grade:Uu,lod:xLe,grass:e=>_Le=e,fit:I5};'
+  $v1113 = $Text.Contains($v1113End)
+  if ($v1113) {
+    $jitTarget = '}finally{Ha(),yCe.on&&('
+    $jitRepl = '}finally{window.__smmOnStep&&window.__smmOnStep(e);Ha(),yCe.on&&('
+  }
   if ($Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -lt 0 -or
       $Text.IndexOf($jitTarget, [StringComparison]::Ordinal) -ne $Text.LastIndexOf($jitTarget, [StringComparison]::Ordinal)) {
     throw 'Unsupported SEND MORE MEN build: expected one simulation hook in app/index.html. Check GitHub for a compatibility update.'
@@ -197,6 +213,7 @@ function Patch-IndexHtml {
   $endTarget = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};"
   if ($latest) { $endTarget = 'window.__dbg.knobs={grade:HS,lod:gbe,grass:e=>vbe=e,fit:e5};' }
   if ($current) { $endTarget = $currentEnd }
+  if ($v1113) { $endTarget = $v1113End }
   if (-not $Text.Contains($endTarget)) { throw "Could not locate window.__dbg.knobs in app/index.html" }
   $bridge = "window.__dbg.knobs={grade:mS,lod:PDe,grass:e=>ebe=e,fit:v3};" +
     "window.__smmMod={" +
@@ -264,6 +281,27 @@ function Patch-IndexHtml {
       'get Wn(){return vn},get mc(){return Mc}};' +
       "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
   }
+  if ($v1113) {
+    $bridge = $endTarget + 'window.__smmMod={' +
+      'get Bb(){return Kb},get wt(){return xt},get Pt(){return Gt},get Gt(){return Ft},get Jt(){return Zt},' +
+      'get ub(){return bb},get Sb(){return Db},get bX(){return A$},get qX(){return g$},get She(){return ide},' +
+      'get Uc(){return Gc},get Kb(){return sL},get Ba(){return ya},get Mbe(){return Hke},get wbe(){return yke},' +
+      'get ybe(){return Bke},get Gbe(){return Pke},get QRe(){return mSe},get M3(){return o5},get D3(){return s5},' +
+      'get ML(){return VL},get BL(){return QL},get sx(){return Ux},get tx(){return Dx},get eS(){return Eu},' +
+      'get rS(){return Su},get MO(){return xO},get tS(){return cu},get sS(){return uu},get sL(){return mL},' +
+      'get SL(){return UL},get jn(){return zn},get Jn(){return Zn},get Ra(){return ua},get qn(){return Xn},' +
+      'get md(){return Ld},get Hb(){return xb},get rk(){return pk},get dk(){return Lk},get sv(){return Bv},' +
+      'get wv(){return _v},get yv(){return rV},get Bv(){return Xv},get yC(){return eU},get wC(){return JC},' +
+      'get fU(){return QU},get A_(){return C_},get CX(){return o$},get r_(){return x_},get xhe(){return yde},' +
+      'get Fhe(){return Pde},get lee(){return zee},get yhe(){return Mde},get phe(){return cde},get Vhe(){return Wde},' +
+      'get Dx(){return _x},get Sx(){return Vx},get Jx(){return pP},get px(){return xx},get I(){return I},' +
+      'get uhe(){return lde},get vhe(){return Fde},get Whe(){return Gde},get zU(){return lB},get xC(){return ZC},' +
+      'get aU(){return uU},get oU(){return SU},get YC(){return lU},get KC(){return EU},get jC(){return nU},' +
+      'get VC(){return eU},get Ibe(){return pke},get Np(){return Cp},get mp(){return Up},get SQ(){return KQ},' +
+      'get uQ(){return jQ},get ka(){return Ca},get Ed(){return Sd},get cd(){return Od},get Fn(){return Wn},' +
+      'get Wn(){return vn},get mc(){return Mc}};' +
+      "import('app://game/mods/loader.js').catch(err=>console.error('[SMM-ModLoader]',err));"
+  }
   $Text = $Text.Replace($endTarget, $bridge)
 
   # Fix vanilla Custom Battle bug where "off" (AI commands both sides) wasn't restored
@@ -273,7 +311,7 @@ function Patch-IndexHtml {
     $Text = $Text.Replace($cmdTarget, $cmdRepl)
   }
   # Lift vanilla 1,000-man army size cap to 10,000 per side
-  if ($current) {
+  if ($current -or $v1113) {
     $Text = $Text.Replace('new URLSearchParams(Ea),h$=1e3', 'new URLSearchParams(Ea),h$=1e4')
   } elseif ($latest) {
     if ($Text.Contains("ZX=1e3")) {
@@ -291,7 +329,7 @@ function Patch-IndexHtml {
     $camTarget = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),'
     $camRepl = 'MT.lookAt(Zg.tx,Zg.ty,Zg.tz),MT.updateMatrixWorld(),(window.__smmCamOverride&&window.__smmCamOverride(MT,e)),'
   }
-  if ($current) {
+  if ($current -or $v1113) {
     $camTarget = 'BT.lookAt(tH.tx,tH.ty,tH.tz),BT.updateMatrixWorld(),'
     $camRepl = $camTarget + '(window.__smmCamOverride&&window.__smmCamOverride(BT,e)),'
   }
