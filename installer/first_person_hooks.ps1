@@ -24,16 +24,19 @@ function Add-FirstPersonHooks {
   $mUnit  = Find-Near $Text '.pcU:' 40 15 '([A-Za-z0-9_$]+)=\(\)=>([A-Za-z0-9_$]+)\.on\?\2\.pcU:' 'fpsUnit getter'
   $mCtrl  = Find-Near $Text '[0].u===e?' 45 15 'const ([A-Za-z0-9_$]+)=e=>e\?[A-Za-z0-9_$]+\[0\]\.u===e\?' 'fpsControl helper'
   $mClear = Find-Near $Text '.keys.clear()' 50 10 'function ([A-Za-z0-9_$]+)\(\)\{[A-Za-z0-9_$]+\.keys\.clear\(\)' 'fpsClear helper'
-  $mCmd   = Find-Near $Text '.ar]),' 35 45 '\(\[g,H\]=\[([A-Za-z0-9_$]+)\.ah,\1\.ar\]\),\1\.ah=g,\1\.ar=H\}\(A\),' 'command update'
+  $mCmd   = Find-Near $Text '.ar]),' 35 45 '\(\[([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)\]=\[([A-Za-z0-9_$]+)\.ah,\3\.ar\]\),\3\.ah=\1,\3\.ar=\2\}\(([A-Za-z0-9_$]+)\),' 'command update'
   $mBits  = Find-Near $Text '.latch|=' 30 30 '([A-Za-z0-9_$]+)\.latch\|=([A-Za-z0-9_$]+)\.STRIKE' 'input bits object'
-  $mRng   = Find-Near $Text 'let[t,A,n]=function(e){' 40 30 'function ([A-Za-z0-9_$]+)\(e\)\{let\[t,A,n\]=function\(e\)\{' 'rangedTarget helper'
+  $mRng   = Find-Near $Text ']=function(e' 40 30 'function ([A-Za-z0-9_$]+)\(e(?:,t)?\)\{let\[[A-Za-z0-9_$]+,[A-Za-z0-9_$]+,[A-Za-z0-9_$]+\]=function\(e(?:,t)?\)\{' 'rangedTarget helper'
 
   $unitCls    = $mDraw.Groups[1].Value
   $fpsUnitFn  = $mUnit.Groups[1].Value
   $netObj     = $mUnit.Groups[2].Value
   $fpsCtrlFn  = $mCtrl.Groups[1].Value
   $fpsClearFn = $mClear.Groups[1].Value
-  $inpObj     = $mCmd.Groups[1].Value
+  $inpObj     = $mCmd.Groups[3].Value
+  $cmdG       = $mCmd.Groups[1].Value
+  $cmdH       = $mCmd.Groups[2].Value
+  $cmdArg     = $mCmd.Groups[4].Value
   $bitsObj    = $mBits.Groups[2].Value
 
   $mInpFn = Find-Near $Text "$inpObj.on&&" 40 40 "const ([A-Za-z0-9_$]+)=\(\)=>$inpObj\.on&&[A-Za-z0-9_$]+\(\)&&" 'fpsInput helper'
@@ -70,7 +73,7 @@ function Add-FirstPersonHooks {
   $Text = $Text.Replace($keyAnchor, $keyNew)
 
   $cmdOld = $mCmd.Value
-  $cmdNew = "([g,H]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command(A,$inpObj.k);_f&&($inpObj.k=_f[0],g=_f[1],H=_f[2])})(),$inpObj.ah=g,$inpObj.ar=H}(A),"
+  $cmdNew = "([$cmdG,$cmdH]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command($cmdArg,$inpObj.k);_f&&($inpObj.k=_f[0],$cmdG=_f[1],$cmdH=_f[2])})(),$inpObj.ah=$cmdG,$inpObj.ar=$cmdH}($cmdArg),"
   $Text = $Text.Replace($cmdOld, $cmdNew)
 
   $rngOld = $mRng.Value
