@@ -6,7 +6,7 @@
 	"previewfile"		"C:\\Users\\Admin\\.gemini\\antigravity\\scratch\\smm-first-person\\assets\\workshop_preview.jpg"
 	"visibility"		"0"
 	"title"		"FIRST-PERSON MODE (True FPS Camera + Viewmodels)"
-	"description"		"A true eye-level First-Person Shooter camera, animated weapon viewmodels, pointer-lock mouse look, and modern tactical HUD for SEND MORE MEN (MAN VIEW).
+	"description"		"A true eye-level First-Person Shooter camera, animated weapon viewmodels, pointer-lock mouse look, and modern tactical HUD for SEND MORE MEN. Start a battle, put the cursor on one of your men and press F to fight as him. The MAN VIEW button does not turn the mod on.
 
 Features:
 - True First-Person camera (FOV 72, eye-level + head-bob + recoil + hidden player sprite)

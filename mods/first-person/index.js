@@ -1,7 +1,7 @@
 import { createViewmodel, weaponKind } from './viewmodel.js';
 
-// True First-Person Camera & Modern CoD-Style HUD for SEND MORE MEN (MAN VIEW)
-// Toggle Camera: [V] (FIRST-PERSON -> SHOULDER -> VANILLA) | Toggle HUD: [Alt+H] | Mouse Look: click canvas in FPS
+// True First-Person Camera & Modern CoD-Style HUD for SEND MORE MEN (direct control of a soldier)
+// Toggle Camera: [V] (FIRST-PERSON -> SHOULDER -> VANILLA) | Toggle HUD: [Alt+H] | Mouse Look: left-click the battlefield
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -764,5 +764,5 @@ export function init(M) {
   }
 
   requestAnimationFrame(tickHud);
-  console.log('[SMM-FirstPerson] True FPS hook ready! Press [V] in MAN VIEW.');
+  console.log('[SMM-FirstPerson] True FPS hook ready! Take a soldier with [F], then [V] cycles cameras.');
 }

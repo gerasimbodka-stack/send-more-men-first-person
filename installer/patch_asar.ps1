@@ -329,4 +329,4 @@ if ($FirstPersonHooksOnly) { exit 0 }
 if (Test-Path $modsDst) { Remove-Item $modsDst -Recurse -Force }
 Copy-Item $modsSrc $modsDst -Recurse -Force
 Write-Host "[OK] Installed mods/ to $modsDst" -ForegroundColor Green
-Write-Host "Done! Launch SEND MORE MEN from Steam. Press MAN VIEW in battle, click to lock mouse, and press [V] to cycle camera modes." -ForegroundColor Cyan
+Write-Host "Done! Launch SEND MORE MEN from Steam. In battle, put the cursor on one of your men and press F, then left-click to aim. [V] cycles cameras." -ForegroundColor Cyan
