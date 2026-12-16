@@ -93,7 +93,7 @@ if ($FirstPersonHooksOnly) {
   if (-not (Test-Path $backup)) { Copy-Item $asarPath $backup -ErrorAction Stop }
 } else {
   $installed = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($asarPath))
-  if ($installed.Contains('cloneWars.registerArmies(xt,Ft')) {
+  if ($installed.Contains('cloneWars.registerArmies(')) {
     throw 'The Clone Wars mod is installed. Run its uninstall_mod.bat first, then install this mod.'
   }
   if (-not (Test-Path $bakPath)) {
@@ -193,7 +193,8 @@ function Patch-IndexHtml {
   }
 
   $mJit = Find-One $Text '\}finally\{(?=[A-Za-z0-9_$]+\(\),[A-Za-z0-9_$]+\.on&&\()' 'simulation step'
-  $Text = $Text.Replace($mJit.Value, '}finally{window.__smmOnStep&&window.__smmOnStep(e);')
+  # only this one spot: the match is just '}finally{', which a plain Replace would hit everywhere
+  $Text = $Text.Insert($mJit.Index + $mJit.Length, 'window.__smmOnStep&&window.__smmOnStep(e);')
 
   $endTarget = (Find-One $Text 'window\.__dbg\.knobs=\{grade:[^}]+\};' 'debug knobs').Value
   $sBb = (Find-One $Text 'const [A-Za-z0-9_$]+=([A-Za-z0-9_$]+)\.prototype\.draw;\1\.prototype\.draw=function\(\)\{const e=this\.hFall' 'unit class').Groups[1].Value
