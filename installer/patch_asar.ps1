@@ -144,6 +144,7 @@ function Get-AsarIntegrity {
 function Add-FirstPersonPermission {
   param([string]$Text)
   if ($Text.Contains('/* smm-fps-pointer-lock */')) { return $Text }
+  if ($Text.Contains('gamePermissionHandler')) { return $Text }  # game 1.11.11+ grants pointer lock to its own page
   $target = 'session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));'
   if (-not $Text.Contains($target)) { throw "Could not locate Electron permission handler." }
   $page = "g.page.loadURL('app://game/index.html');"
