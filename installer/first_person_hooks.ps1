@@ -153,6 +153,7 @@ function Add-Soldier3DHooks {
   $n = '[A-Za-z0-9_$]+'
   $patterns = @{
     sprite = "($n)\(($n),($n),($n),($n)\.uv,($n),\6,\.5,\(($n)-($n)\)/\7,0,($n),($n),($n),"
+    sprite1121 = "($n)\(($n),($n),($n),($n)\.uv,($n),\.5,\(($n)-($n)\)/\7,($n),($n),($n),($n),($n)\)"
     buffers = "const $n=$n,$n=$n\(this\),$n=($n)\(($n)\),$n=\1\(($n)\),$n=\1\(($n)\);"
     head = ";($n)\(($n),($n)\.head\[0\],\3\.head\[1\],"
     shield = "\(($n)\(($n),($n)\.sh\[0\],\3\.sh\[1\],($n),($n),this\.off,"
@@ -161,6 +162,7 @@ function Add-Soldier3DHooks {
   }
   $m = @{}
   foreach ($key in $patterns.Keys) {
+    if ($key -eq 'sprite' -or $key -eq 'sprite1121') { continue }
     $m[$key] = [regex]::Match($Text, $patterns[$key])
     if (-not $m[$key].Success) {
       Write-Host "[WARN] 3D soldiers do not fit this game version yet ($key). Installing without them." -ForegroundColor Yellow
@@ -168,13 +170,28 @@ function Add-Soldier3DHooks {
     }
   }
 
-  $s = $m.sprite.Groups
-  $ru = $s[1].Value; $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
-  $size = $s[6].Value; $ro = $s[7].Value; $zh = $s[8].Value
-  $r = $s[9].Value; $g = $s[10].Value; $b = $s[11].Value
-  # the sprite gets zero width when the mod shows a 3D man in its place
-  $sprite = "$ru($x,$y,$z,$u.uv,(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b)?0:$size),$size,.5,($ro-$zh)/$ro,0,$r,$g,$b,"
-  $Text = $Text.Replace($m.sprite.Value, $sprite)
+  $mSprite = [regex]::Match($Text, $patterns.sprite)
+  $mSpriteNew = [regex]::Match($Text, $patterns.sprite1121)
+  if ($mSprite.Success) {
+    $s = $mSprite.Groups
+    $ru = $s[1].Value; $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
+    $size = $s[6].Value; $ro = $s[7].Value; $zh = $s[8].Value
+    $r = $s[9].Value; $g = $s[10].Value; $b = $s[11].Value
+    # the sprite gets zero width when the mod shows a 3D man in its place
+    $sprite = "$ru($x,$y,$z,$u.uv,(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b)?0:$size),$size,.5,($ro-$zh)/$ro,0,$r,$g,$b,"
+    $Text = $Text.Replace($mSprite.Value, $sprite)
+  } elseif ($mSpriteNew.Success) {
+    $s = $mSpriteNew.Groups
+    $ru = $s[1].Value; $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
+    $size = $s[6].Value; $ro = $s[7].Value; $zh = $s[8].Value
+    $r = $s[10].Value; $g = $s[11].Value; $b = $s[12].Value
+    # skip calling RGe when the mod shows a 3D man (avoids c/0 division in RGe)
+    $sprite = "(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b))||$($mSpriteNew.Value)"
+    $Text = $Text.Replace($mSpriteNew.Value, $sprite)
+  } else {
+    Write-Host "[WARN] 3D soldiers do not fit this game version yet (sprite). Installing without them." -ForegroundColor Yellow
+    return $Text
+  }
 
   $h = $m.head.Groups
   $Text = $Text.Replace($m.head.Value, ";window.__smmHead=$($h[2].Value).n,$($h[1].Value)($($h[2].Value),$($h[3].Value).head[0],$($h[3].Value).head[1],")
