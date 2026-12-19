@@ -26,7 +26,7 @@
 
 > **Note:** the game's **MAN VIEW** button is only an information panel. It does **not** turn this mod on — use **`F`**.
 
-5. To update the mod, close the game and run the auto-installer again. To restore vanilla, run **`uninstall_mod.bat`** from the extracted ZIP.
+5. To update the mod, close the game and run the auto-installer again. To restore vanilla, run **`SMM-Uninstall.bat`** (or **`uninstall_mod.bat`** from the extracted ZIP).
 
 ## Keep the mod after game updates
 
