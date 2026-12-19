@@ -75,14 +75,112 @@ function Add-FirstPersonHooks {
   $Text = $Text.Replace($keyAnchor, $keyNew)
 
   $cmdOld = $mCmd.Value
-  $cmdNew = "([$cmdG,$cmdH]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command($cmdArg,$inpObj.k);_f&&($inpObj.k=_f[0],$cmdG=_f[1],$cmdH=_f[2])})(),$inpObj.ah=$cmdG,$inpObj.ar=$cmdH}$cmdClose($cmdArg),"
+  $cmdNew = "([$cmdG,$cmdH]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command($fpsUnitFn(),$inpObj.k);_f&&($inpObj.k=_f[0],$cmdG=_f[1],$cmdH=_f[2])})(),$inpObj.ah=$cmdG,$inpObj.ar=$cmdH}$cmdClose($cmdArg),"
   $Text = $Text.Replace($cmdOld, $cmdNew)
 
   $rngOld = $mRng.Value
   $rngNew = $rngOld + 'const _fr=window.__smmFps&&window.__smmFps.rangedTarget&&window.__smmFps.rangedTarget(e);if(_fr)return _fr;'
   $Text = $Text.Replace($rngOld, $rngNew)
 
+  $Text = Add-Soldier3DHooks -Text $Text
+  $Text = Add-MoveHooks -Text $Text
+  $Text = Add-CombatHooks -Text $Text
   $Text = $Text.Replace('window.__smmMod={', '/* smm-fps-hooks */window.__smmMod={')
   Write-Host ("[OK] Auto-detected FPS hooks: unit={0} input={1} ctrl={2} clear={3} inpObj={4} bits={5}" -f $unitCls, $fpsUnitFn, $fpsCtrlFn, $fpsClearFn, $inpObj, $bitsObj) -ForegroundColor Green
   return $Text
+}
+
+# WASD and the left stick follow the isometric camera in the game; in first person they must follow the view.
+function Add-MoveHooks {
+  param([string]$Text)
+  $n = '[A-Za-z0-9_$]+'
+  $keys = [regex]::Match($Text, "$n\($n,`"pc\.left`"\)&&($n)--,($n)=$n\*($n)\+$n\*\1,($n)=$n\*\3\+$n\*\1,")
+  $pad = [regex]::Match($Text, "\(($n)\|\|($n)\)&&\(($n)=$n\*\1-$n\*\2,($n)=$n\*\1-$n\*\2,")
+  if (-not $keys.Success -or -not $pad.Success) {
+    throw "FPS hooks: could not locate the movement code"
+  }
+  $g = $keys.Groups
+  $right = $g[1].Value; $c = $g[2].Value; $fwd = $g[3].Value; $h = $g[4].Value
+  $Text = $Text.Replace($keys.Value, $keys.Value + "[$c,$h]=(window.__smmMove&&window.__smmMove($fwd,$right))||[$c,$h],")
+  $g = $pad.Groups
+  $sx = $g[1].Value; $sy = $g[2].Value; $c = $g[3].Value; $h = $g[4].Value
+  return $Text.Replace($pad.Value, $pad.Value + "[$c,$h]=(window.__smmMove&&window.__smmMove(-$sy,$sx))||[$c,$h],")
+}
+
+# Walking while striking, and the game's own recorded sounds for the player. Both optional.
+function Add-CombatHooks {
+  param([string]$Text)
+  $n = '[A-Za-z0-9_$]+'
+  $act = [regex]::Match($Text, "this\.act\.A\.missile&&($n)\(this\)&&($n)\(this\)\?($n)=($n)\(this\):")
+  if ($act.Success) {
+    $g = $act.Groups
+    $new = "$($g[1].Value)(this)&&(this.act.A.missile&&$($g[2].Value)(this)||window.__smmMoveOn&&window.__smmMoveOn())?$($g[3].Value)=$($g[4].Value)(this):"
+    $Text = $Text.Replace($act.Value, $new)
+  } else {
+    Write-Host "[WARN] Walking during a strike does not fit this game version yet." -ForegroundColor Yellow
+  }
+  $shot = [regex]::Match($Text, ",($n)\.push\(($n)\),($n)\.shots\+\+\}")
+  if (-not $shot.Success) { throw "FPS hooks: could not locate projectile creation" }
+  $new = ",$($shot.Groups[1].Value).push($($shot.Groups[2].Value)),$($shot.Groups[3].Value).shots++,window.__smmShot&&window.__smmShot($($shot.Groups[2].Value))}"
+  $Text = $Text.Replace($shot.Value, $new)
+  # bows and thrown spears: the game must hear that the player started to draw
+  $draw = [regex]::Match($Text, "function ($n)\(e,t\)\{if\(t\|\|\($n\.meleeHeld=!1\),!e\|\|")
+  if ($draw.Success) {
+    $Text = $Text.Replace('window.__smmMod={', "window.__smmMod={draw:(u,d)=>$($draw.Groups[1].Value)(u,d),")
+  } else {
+    Write-Host "[WARN] Bows and thrown weapons may not work in first person." -ForegroundColor Yellow
+  }
+  # the packed aim is not a distance: everything but guns (grenades above all) needs a real one
+  $aim = [regex]::Match($Text, "const a=t/1024\*$n,o=Math\.max\(1,\.25\*A\);")
+  if (-not $aim.Success) { throw "FPS hooks: could not locate the aim point" }
+  $new = $aim.Value.Replace('o=Math.max(1,.25*A)', 'o=A>=4096&&window.__smmAimRange?window.__smmAimRange(A):Math.max(1,.25*A)')
+  $Text = $Text.Replace($aim.Value, $new)
+  $at = $Text.IndexOf('arrowfly:.08')
+  $start = if ($at -gt 0) { $Text.LastIndexOf('=(()=>{let ', $at) } else { -1 }
+  $name = if ($start -gt 40) { [regex]::Match($Text.Substring($start - 40, 40), "$n`$").Value } else { '' }
+  if ($name) {
+    $Text = $Text.Replace('window.__smmMod={', "window.__smmMod={play:(k,x,y,z,v,p)=>$name.at(k,x,y,z,v,p),")
+  } else {
+    Write-Host "[WARN] The game's sounds were not found. The mod stays quiet." -ForegroundColor Yellow
+  }
+  return $Text
+}
+
+# 3D soldiers. Optional: if a game update moves one of these spots, the mod still installs,
+# the men just stay flat sprites.
+function Add-Soldier3DHooks {
+  param([string]$Text)
+  $n = '[A-Za-z0-9_$]+'
+  $patterns = @{
+    sprite = "($n)\(($n),($n),($n),($n)\.uv,($n),\6,\.5,\(($n)-($n)\)/\7,0,($n),($n),($n),"
+    buffers = "const $n=$n,$n=$n\(this\),$n=($n)\(($n)\),$n=\1\(($n)\),$n=\1\(($n)\);"
+    head = ";($n)\(($n),($n)\.head\[0\],\3\.head\[1\],"
+    shield = "\(($n)\(($n),($n)\.sh\[0\],\3\.sh\[1\],($n),($n),this\.off,"
+    scene = "($n)\.background=$n\.clone\(\),\1\.fog=new"
+    light = "const ($n)=new $n\.ShaderMaterial\(\{defines:\{MAXL"
+  }
+  $m = @{}
+  foreach ($key in $patterns.Keys) {
+    $m[$key] = [regex]::Match($Text, $patterns[$key])
+    if (-not $m[$key].Success) {
+      Write-Host "[WARN] 3D soldiers do not fit this game version yet ($key). Installing without them." -ForegroundColor Yellow
+      return $Text
+    }
+  }
+
+  $s = $m.sprite.Groups
+  $ru = $s[1].Value; $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
+  $size = $s[6].Value; $ro = $s[7].Value; $zh = $s[8].Value
+  $r = $s[9].Value; $g = $s[10].Value; $b = $s[11].Value
+  # the sprite gets zero width when the mod shows a 3D man in its place
+  $sprite = "$ru($x,$y,$z,$u.uv,(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b)?0:$size),$size,.5,($ro-$zh)/$ro,0,$r,$g,$b,"
+  $Text = $Text.Replace($m.sprite.Value, $sprite)
+
+  $h = $m.head.Groups
+  $Text = $Text.Replace($m.head.Value, ";window.__smmHead=$($h[2].Value).n,$($h[1].Value)($($h[2].Value),$($h[3].Value).head[0],$($h[3].Value).head[1],")
+  $Text = $Text.Replace($m.shield.Value, "(window.__smmShield=$($m.shield.Groups[2].Value).n," + $m.shield.Value.Substring(1))
+
+  $buf = "$($m.buffers.Groups[2].Value),$($m.buffers.Groups[3].Value),$($m.buffers.Groups[4].Value)"
+  $api = "s3:{get buf(){return[$buf]},get scene(){return $($m.scene.Groups[1].Value)},get light(){return $($m.light.Groups[1].Value).uniforms.uLight.value},get cell(){return[$ro,$zh]}},"
+  return $Text.Replace('window.__smmMod={', "window.__smmMod={$api")
 }

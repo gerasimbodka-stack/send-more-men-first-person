@@ -1,4 +1,6 @@
 import { createViewmodel, weaponKind } from './viewmodel.js';
+import { createSoldiers3D } from './soldiers3d.js';
+import { loadSettings, createSounds, createDamageMarker, createMenu } from './feel.js';
 
 // True First-Person Camera & Modern CoD-Style HUD for SEND MORE MEN (direct control of a soldier)
 // Toggle Camera: [V] (FIRST-PERSON -> SHOULDER -> VANILLA) | Toggle HUD: [Alt+H] | Mouse Look: left-click the battlefield
@@ -262,7 +264,7 @@ export function init(M) {
         <span class="fps-ammo-sub" id="fps-ammo-sub">READY</span>
       </div>
       <div class="fps-rld-wrap"><div class="fps-rld-fill" id="fps-rld-bar"></div></div>
-      <div class="fps-hints">[V] CAM &nbsp;•&nbsp; [ALT+H] HUD<span id="fps-lock-hint"></span></div>
+      <div class="fps-hints">[V] CAM &nbsp;•&nbsp; [ALT+H] HUD &nbsp;•&nbsp; [ALT+O] SETTINGS<span id="fps-lock-hint"></span></div>
     </div>
   `;
   document.body.appendChild(root);
@@ -300,13 +302,36 @@ export function init(M) {
   let unlockTime = -Infinity;
   let shotTime = -Infinity;
   const viewmodel = createViewmodel(M.Gt);
+  const seen = new Set(); // men the game has shown lately
+  let seenAt = 0;
   document.body.appendChild(viewmodel.canvas);
+  const soldiers = createSoldiers3D(M);
+  const settings = loadSettings();
+  const sounds = createSounds(M, settings);
+  const damageMarker = createDamageMarker();
+  const menu = createMenu(settings);
+  let aiming = false;
+  let ads = 0;          // 0 hip .. 1 sights
+  let kick = 0;         // camera recoil, decays
+  let bobPhase = 0;
+  let bobAmount = 0;
+  let camTime = 0;
+  let wasReloading = false;
+  let lastAct = null;
+  const canAim = unit => !!unit.rng && !unit.wsM && !!unit.canShoot?.() && !unit.shieldy?.();
 
   function showCamToast(text) {
     elCamBadge.textContent = `CAM: ${text}`;
     elCamBadge.classList.add('show');
     clearTimeout(badgeTimer);
     badgeTimer = setTimeout(() => elCamBadge.classList.remove('show'), 1600);
+  }
+
+  // without this a parried or armoured hit looks like a miss
+  function showBlocked() {
+    showCamToast('BLOCKED');
+    elCamBadge.textContent = 'BLOCKED';
+    sounds.blocked(getControlledUnit());
   }
 
   function flashHitmarker(kill) {
@@ -352,6 +377,8 @@ export function init(M) {
       yaw = Number.isFinite(unit.face) ? unit.face : 0;
       pitch = 0;
       shotTime = -Infinity;
+      aiming = false;
+      ads = kick = 0;
       viewmodel.reset();
     }
   }
@@ -362,9 +389,29 @@ export function init(M) {
     return yaw;
   }
 
+  // the enemy under the crosshair: nearest one inside a narrow cone, in reach of `range`
+  function aimedAt(unit, range, cone) {
+    let best = null, score = Infinity;
+    for (const other of seen) {
+      if (other.team === unit.team || !other.alive || other.gone) continue;
+      const dx = other.x - unit.x, dz = other.z - unit.z, d = Math.hypot(dx, dz);
+      if (d > range + (other.rad || .4)) continue;
+      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dz, dx) - yaw), Math.cos(Math.atan2(dz, dx) - yaw)));
+      if (off > cone + Math.atan2(other.rad || .4, Math.max(.5, d))) continue;
+      const value = d * (1 + off * 2);
+      if (value < score) { score = value; best = other; }
+    }
+    return best;
+  }
+
   function command(unit, keys) {
-    const angle = heading(unit);
+    let angle = heading(unit);
     if (angle == null) return null;
+    if (unit.emplG || unit.G?.mortar) {
+      // mounted guns and mortars aim at a point on the ground: where the crosshair meets it
+      const distance = pitch < -0.01 ? Math.min(150, 1.3 / Math.tan(-pitch)) : 90;
+      return [keys, aimHeading(angle), Math.max(20, Math.round(distance * 4))];
+    }
     if (!M.fpsLocal()) return [keys, aimHeading(angle), 100];
     const turns = ((angle / TAU % 1) + 1) % 1;
     const steps = 1024 * AIM_SUBDIVISIONS;
@@ -374,6 +421,10 @@ export function init(M) {
       FPS_AIM + packedPitch * AIM_SUBDIVISIONS + packedYaw % AIM_SUBDIVISIONS];
   }
 
+  // how far to throw, told by how high the player looks: level about 18 m, up to 40
+  window.__smmAimRange = packed =>
+    clamp(18 + (Math.floor((packed - FPS_AIM) / AIM_SUBDIVISIONS) / 1000 - PITCH_LIMIT) * 40, 4, 40);
+
   function combatHeading(unit) {
     const pc = M.fpsControl?.(unit);
     if (!pc || pc.ah < 0 || pc.ar < FPS_AIM || !M.fpsLocal()) return null;
@@ -381,8 +432,11 @@ export function init(M) {
   }
 
   function eye(unit) {
-    const stance = unit.stance === 'prone' ? 0.47 : unit.stance === 'kneel' ? 1.12 : 1.56;
-    const y = Math.max(unit.y + stance, M.md(unit.x, unit.z) + 0.36);
+    // as tall as the 3D men around, so nobody looks down on the player
+    const tall = soldiers?.eyeLevel() || 1.56;
+    const stance = unit.stance === 'prone' ? 0.47 : unit.stance === 'kneel' ? tall * 0.72 : tall;
+    const saddle = unit.T?.mount && !unit.T.vehicle ? 0.85 : 0;
+    const y = Math.max(unit.y + stance + saddle, M.md(unit.x, unit.z) + 0.36);
     return { x: unit.x, y, z: unit.z };
   }
 
@@ -406,20 +460,35 @@ export function init(M) {
     return [null, unit.x + Math.cos(angle) * distance, unit.z + Math.sin(angle) * distance, distance];
   }
 
+  // the game has just created a bullet or arrow: send the player's own along the crosshair
   function projectile(projectile) {
     const unit = projectile.sh;
-    if (!unit?.act?.A?.missile || unit.act.nade || unit.emplG || projectile.kind === 'nade') return;
-    if (unit === getControlledUnit() && camMode === 0) shotTime = performance.now();
-    const ray = combatRay(unit);
-    if (!ray) return;
-    const speed = Math.hypot(projectile.vx, projectile.vy, projectile.vz);
-    projectile.x = projectile.x0 = ray.x;
-    projectile.y = ray.y;
-    projectile.z = projectile.z0 = ray.z;
-    projectile.vx = ray.dx * speed;
-    projectile.vy = ray.dy * speed;
-    projectile.vz = ray.dz * speed;
+    if (!unit || unit !== getControlledUnit() || camMode !== 0 || projectile.kind === 'nade') return;
+    shotTime = performance.now();
+    kick = 1;
+    sounds.shot(unit, projectile.kind);
+    if (!M.fpsLocal()) return; // network match: the bullet must be the same for everyone
+    const spread = () => (Math.random() - 0.5) * (ads > 0.5 ? 0.004 : 0.016);
+    const angle = yaw + spread();
+    let speed = Math.hypot(projectile.vx, projectile.vy, projectile.vz);
+    if (projectile.kind === 'jav') speed = clamp(speed, 20, 28); // a thrown spear always carries
+    // arrows and spears drop: lift them so they land where the crosshair points
+    let lift = 0;
+    if (projectile.kind !== 'ball' && speed > 1) {
+      const enemy = aimedAt(unit, 90, 0.08);
+      const distance = enemy ? Math.hypot(enemy.x - unit.x, enemy.z - unit.z) : 25;
+      lift = 0.5 * Math.asin(Math.min(1, (projectile.g || 9.8) * distance / (speed * speed)));
+    }
+    const elevation = pitch + lift + spread();
+    const { x, y, z } = eye(unit);
+    projectile.x = projectile.x0 = x;
+    projectile.y = y - 0.06;
+    projectile.z = projectile.z0 = z;
+    projectile.vx = Math.cos(angle) * Math.cos(elevation) * speed;
+    projectile.vy = Math.sin(elevation) * speed;
+    projectile.vz = Math.sin(angle) * Math.cos(elevation) * speed;
   }
+  window.__smmShot = projectile;
 
   function meleeTarget(unit, candidates, reach, canHit = () => true) {
     const ray = combatRay(unit);
@@ -476,6 +545,26 @@ export function init(M) {
     lockCanvas = null;
   }
 
+  function look(dx, dy) {
+    const speed = settings.sensitivity * (1 - 0.45 * ads);
+    yaw = ((yaw + dx * speed) % TAU + TAU) % TAU;
+    // a mounted gun only swings so far: stop the view where the barrel stops
+    const mount = getControlledUnit()?.emplG;
+    if (mount && Number.isFinite(mount.a)) {
+      const off = Math.atan2(Math.sin(yaw - mount.a), Math.cos(yaw - mount.a));
+      yaw = ((mount.a + Math.max(-0.85, Math.min(0.85, off))) % TAU + TAU) % TAU;
+    }
+    pitch = clamp(pitch - dy * speed * (settings.invertY ? -1 : 1), -PITCH_LIMIT, PITCH_LIMIT);
+  }
+
+  // right stick looks around; movement and attacks stay the game's own controller handling
+  function stick(dt) {
+    const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.mapping === 'standard');
+    if (!pad) return;
+    const curve = v => (Math.abs(v) < 0.15 ? 0 : v * Math.abs(v));
+    look(curve(pad.axes[2]) * 3 * dt, curve(pad.axes[3]) * 2.2 * dt);
+  }
+
   function pointer(event, input, bits) {
     const unit = getControlledUnit();
     if (!unit || heading(unit) == null) return false;
@@ -493,7 +582,10 @@ export function init(M) {
     } else if (event.button === 0) {
       input.lmb = true;
       input.latch |= bits.STRIKE;
-    } else if (event.button === 2 && locked && (!unit.canShoot?.() || unit.wsM || unit.shieldy?.())) {
+      M.draw?.(unit, true); // the game's own release handler lets the arrow or spear go
+    } else if (event.button === 2 && locked && canAim(unit)) {
+      aiming = true;
+    } else if (event.button === 2 && locked) {
       input.rmb = true;
       input.latch |= bits.DEF;
     }
@@ -506,15 +598,14 @@ export function init(M) {
     const locked = !!canvas && document.pointerLockElement === canvas;
     if (!unit || heading(unit) == null || (!locked && event.target !== canvas)) return false;
     if (locked) {
-      yaw = ((yaw + (event.movementX || 0) * 0.0028) % TAU + TAU) % TAU;
-      pitch = clamp(pitch - (event.movementY || 0) * 0.0024, -PITCH_LIMIT, PITCH_LIMIT);
+      look((event.movementX || 0) * 0.0028, (event.movementY || 0) * 0.0024);
       // Chromium emits a move with a changed button when the other button is held.
       if ((event.button === 0 && event.buttons & 1) || (event.button === 2 && event.buttons & 2)) {
         pointer(event, input, bits);
       }
     }
     if (!(event.buttons & 1)) input.lmb = false;
-    if (!(event.buttons & 2)) input.rmb = false;
+    if (!(event.buttons & 2)) input.rmb = aiming = false;
     return consume(event);
   }
 
@@ -546,7 +637,7 @@ export function init(M) {
   }
 
   function passThroughPointer(event) {
-    return event.target?.closest?.('#smm-sp, #nap-hud-root') ||
+    return event.target?.closest?.('#smm-sp, #nap-hud-root, #smm-fps-menu') ||
       (event.button === 0 && document.body.classList.contains('smm-sp-placing'));
   }
 
@@ -563,6 +654,14 @@ export function init(M) {
       }
       return consume(event);
     }
+    if (event.code === 'KeyO' && event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (!event.repeat) {
+        releaseLock();
+        M.fpsClear();
+        menu.toggle();
+      }
+      return consume(event);
+    }
     if (event.code === 'KeyH' && event.altKey && !event.ctrlKey && !event.metaKey) {
       if (!event.repeat) hudEnabled = !hudEnabled;
       return consume(event);
@@ -570,13 +669,53 @@ export function init(M) {
     return false;
   }
 
+  // world direction for "forward/right" keys, so WASD goes where the player looks
+  window.__smmMove = (forward, right) => {
+    const unit = getControlledUnit();
+    if (!unit || camMode === 2 || !M.fpsInput()) return null;
+    syncLook(unit);
+    return [Math.cos(yaw) * forward - Math.sin(yaw) * right, Math.sin(yaw) * forward + Math.cos(yaw) * right];
+  };
+
+  // only the local player, never in a network match: everyone there must simulate the same
+  const local = () => (camMode !== 2 && M.fpsLocal() ? getControlledUnit() : null);
+  window.__smmMoveOn = () => !!local() && !!M.fpsInput();
+
+  // from eye level the game's reach feels far too short, so the player's blade goes a bit further
+  const reach = M.Bb.prototype.reach;
+  M.Bb.prototype.reach = function () {
+    const value = reach.call(this);
+    return this === local() ? value * 1.35 + 0.6 : value;
+  };
+
+  // the blow lands on whoever is under the crosshair; the game still decides block, armour and damage
+  const onStrike = M.Bb.prototype.onStrike;
+  M.Bb.prototype.onStrike = function (...args) {
+    if (this !== local() || this.act?.A?.missile) return onStrike.apply(this, args);
+    this.face = yaw;
+    const target = aimedAt(this, this.reach(), .45);
+    if (target) this.act.tgt = this.target = target;
+    const before = target?.hp;
+    const result = onStrike.apply(this, args);
+    if (target && target.alive && target.hp === before) showBlocked();
+    return result;
+  };
+
   window.__smmFps = { heading, aimHeading, command, combatHeading, key, escape, pointer, move,
     passThroughKey, passThroughPointer, projectile, rangedTarget, meleeTarget };
 
   function showDamage(target, attacker, before, aliveBefore) {
     if (attacker !== target && attacker === getControlledUnit() && attacker.team !== target.team &&
         target.hp < before) {
-      flashHitmarker(aliveBefore && !target.alive);
+      const kill = aliveBefore && !target.alive;
+      flashHitmarker(kill);
+      if (kill) sounds.kill(target);
+      else sounds.hit(target, target.G?.body === 'mail' || target.G?.body === 'cuirass');
+    }
+    if (target === getControlledUnit() && attacker !== target && target.hp < before) {
+      sounds.hurt(target);
+      const facing = camMode === 2 ? target.face : yaw;
+      damageMarker.show(Math.atan2(attacker.z - target.z, attacker.x - target.x) - facing);
     }
   }
 
@@ -631,19 +770,42 @@ export function init(M) {
     savedFov = null;
   }
 
+  function watch() {
+    const shown = window.__smm3d;
+    if (!shown || shown.watching) return;
+    window.__smm3d = Object.assign((man, ...rest) => {
+      seen.add(man);
+      return shown(man, ...rest);
+    }, { watching: true });
+  }
+
   window.__smmCamOverride = function (camera) {
+    watch();
+    if (performance.now() - seenAt > 3000) { seenAt = performance.now(); for (const m of seen) if (!m.alive || m.gone) seen.delete(m); }
     const unit = getControlledUnit();
     window.__smmFpsHiddenUnit = unit && camMode === 0 ? unit : null;
     if (!unit || camMode === 2) {
       restoreFov(camera);
+      soldiers?.update(null, null);
       if (!unit) lookUnit = null;
       return;
     }
 
     syncLook(unit);
     if (savedFov == null) savedFov = camera.fov;
-    const fov = camMode === 0 ? 72 : 62;
-    if (camera.fov !== fov) {
+    const now = performance.now();
+    const dt = camTime ? Math.min(0.05, (now - camTime) / 1000) : 0;
+    camTime = now;
+    if (M.fpsInput() && !menu.open) stick(dt);
+    ads += ((aiming && camMode === 0 && !(unit.reload > 0) ? 1 : 0) - ads) * (1 - Math.exp(-14 * dt));
+    kick *= Math.exp(-9 * dt);
+    const speed = Math.hypot(unit.vx3 || 0, unit.vz3 || 0);
+    bobAmount += (clamp(speed / 5.2, 0, 1) - bobAmount) * (1 - Math.exp(-10 * dt));
+    const step = Math.floor(bobPhase / Math.PI);
+    bobPhase += dt * (5.5 + speed * 1.25);
+    if (bobAmount > 0.25 && Math.floor(bobPhase / Math.PI) !== step) sounds.step(unit);
+    const fov = camMode === 0 ? settings.fov * (1 - 0.34 * ads) : 62;
+    if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
@@ -653,8 +815,14 @@ export function init(M) {
     const fy = Math.sin(pitch);
     const fz = Math.sin(yaw) * Math.cos(pitch);
     if (camMode === 0) {
-      camera.position.set(x, y, z);
-      camera.lookAt(x + fx, y + fy, z + fz);
+      const sway = settings.bob * bobAmount * (1 - 0.7 * ads);
+      const side = Math.sin(bobPhase) * 0.035 * sway;
+      const lift = (Math.abs(Math.sin(bobPhase)) - 0.5) * 0.09 * sway;
+      // the kick only moves the picture: the aim the simulation uses stays where the mouse put it
+      const up = fy + kick * 0.045;
+      const px = x - Math.sin(yaw) * side, pz = z + Math.cos(yaw) * side;
+      camera.position.set(px, y + lift, pz);
+      camera.lookAt(px + fx, y + lift + up, pz + fz);
     } else {
       const cx = x - fx * 4.6 - Math.sin(yaw) * 0.9;
       const cz = z - fz * 4.6 + Math.cos(yaw) * 0.9;
@@ -662,6 +830,7 @@ export function init(M) {
       camera.lookAt(x + fx * 18, y + fy * 10, z + fz * 18);
     }
     camera.updateMatrixWorld();
+    soldiers?.update(settings.soldiers ? camera : null, camMode === 0 ? unit : null);
   };
 
   window.addEventListener('mousemove', event => {
@@ -688,7 +857,17 @@ export function init(M) {
     if ((!fps || !ready) && lockCanvas) releaseLock();
     document.body.classList.toggle('smm-fps-active', fps);
     document.body.classList.toggle('smm-fps-hud-visible', fps && ready && hudEnabled);
-    viewmodel.render(fps && ready ? u : null, now, shotTime);
+    viewmodel.render(fps && ready ? u : null, now, shotTime, ads);
+    if (!u || !ready) aiming = false;
+    if (!u) menu.toggle(false);
+    if (fps && ready) {
+      const reloading = u.reload > 0 && u.rlMax > 0.1;
+      if (reloading !== wasReloading) reloading ? sounds.reload(u) : sounds.ready(u);
+      wasReloading = reloading;
+      const act = u.state === 'act' && u.act && !u.act.A?.missile ? u.act : null;
+      if (act && act !== lastAct) sounds.swing(u);
+      lastAct = act;
+    }
     if (!ready || !hudEnabled) {
       root.style.display = 'none';
       if (!u) hudUnit = null;
@@ -718,7 +897,7 @@ export function init(M) {
     updateCompass(camMode === 2 ? u.face : yaw);
 
     const spd = Math.hypot(u.vx3 || 0, u.vz3 || 0);
-    const spread = Math.round(clamp(spd * 2.2 + (u.rec || 0) * 12, 0, 22));
+    const spread = Math.round(clamp(spd * 2.2 + (u.rec || 0) * 12, 0, 22) * (1 - ads));
     elXhT.style.transform = `translateY(${-spread}px)`;
     elXhB.style.transform = `translateY(${spread}px)`;
     elXhL.style.transform = `translateX(${-spread}px)`;
@@ -752,6 +931,9 @@ export function init(M) {
         const ammo = u.rng.free ? Math.max(0, u.mag ?? 0) : 1;
         elAmmo.textContent = String(ammo);
         elAmmoSub.textContent = ammo ? 'READY' : 'EMPTY';
+        // a machine gun only fires once it has been set up, standing still
+        if (u.mgTeam && !u.mgSet) elAmmoSub.textContent = 'STAND STILL TO SET UP';
+        else if (u.emplG) elAmmoSub.textContent = 'MOUNTED GUN';
         elRldBar.style.width = '100%';
         elRldBar.style.backgroundColor = '#7ee08a';
       }

@@ -5,6 +5,10 @@
 ![First-Person Voltigeur Firing Line](assets/shot1_voltigeur_fire.jpg)
 
 ## Features
+* **3D soldiers (new in v2):** men and horsemen around you are animated 3D figures (running, kneeling, striking, aiming, flinching, falling), built automatically from the game's own unit drawing. Vehicles, beasts and very distant men are still sprites.
+* **Weapons by type (new in v2):** separate first-person models for muskets, rifles, machine guns, submachine guns, assault rifles, energy weapons, pistols, bows, crossbows, spears and swords, with the game's own recorded sounds.
+* **Aim down sights (right mouse)** for soldiers with a ranged weapon and no bayonet fixed; camera bob and recoil; a marker showing where a hit came from; first-person sounds.
+* **Settings (`Alt+O`):** mouse sensitivity, field of view, invert Y, mod sound volume, camera bob, 3D soldiers on/off. A controller's right stick looks around.
 * **True First-Person Camera (`[V]`):** Eye-level Three.js camera override (`FIRST-PERSON` → `SHOULDER` → `VANILLA`) with FOV 72, walk/run head-bob, recoil kick, and automatic player-sprite hiding.
 * **Animated Weapon Viewmodels:** Visible first-person hands & weapons matching your soldier's gear (musket/bayonet, rifle, sword & shield, spear, etc.) with sway, firing recoil, reload animations, and melee swings/thrusts.
 * **Pointer-Lock Mouse Look & WASD Steering:** Once you control a soldier, left-click the battlefield to lock the cursor and aim smoothly in 360° (press `ESC` to release).
