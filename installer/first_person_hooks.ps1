@@ -24,7 +24,8 @@ function Add-FirstPersonHooks {
   $mUnit  = Find-Near $Text '.pcU:' 40 15 '([A-Za-z0-9_$]+)=\(\)=>([A-Za-z0-9_$]+)\.on\?\2\.pcU:' 'fpsUnit getter'
   $mCtrl  = Find-Near $Text '[0].u===e?' 45 15 'const ([A-Za-z0-9_$]+)=e=>e\?[A-Za-z0-9_$]+\[0\]\.u===e\?' 'fpsControl helper'
   $mClear = Find-Near $Text '.keys.clear()' 50 10 'function ([A-Za-z0-9_$]+)\(\)\{[A-Za-z0-9_$]+\.keys\.clear\(\)' 'fpsClear helper'
-  $mCmd   = Find-Near $Text '.ar]),' 35 45 '\(\[([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)\]=\[([A-Za-z0-9_$]+)\.ah,\3\.ar\]\),\3\.ah=\1,\3\.ar=\2\}(\)?)\(([A-Za-z0-9_$]+)\),' 'command update'
+  $mCmd   = [regex]::Match($Text, '\(\[([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)\]=\[([A-Za-z0-9_$]+)\.ah,\3\.ar\]\),\3\.ah=\1,\3\.ar=\2(\}(\)?)\(([A-Za-z0-9_$]+)\),|,\(\3\.draw\|\|)')
+  if (-not $mCmd.Success) { throw "FPS hooks: could not locate command update" }
   $mBits  = Find-Near $Text '.latch|=' 30 30 '([A-Za-z0-9_$]+)\.latch\|=([A-Za-z0-9_$]+)\.STRIKE' 'input bits object'
   $mRng   = Find-Near $Text ']=function(e' 40 30 'function ([A-Za-z0-9_$]+)\(e(?:,t)?\)\{let\[[A-Za-z0-9_$]+,[A-Za-z0-9_$]+,[A-Za-z0-9_$]+\]=function\(e(?:,t)?\)\{' 'rangedTarget helper'
 
@@ -46,7 +47,7 @@ function Add-FirstPersonHooks {
   $mAxe = Find-Near $Text "$fpsInputFn()&&!" 45 45 "function ([A-Za-z0-9_$]+)\(e\)\{if\($fpsInputFn\(\)&&![A-Za-z0-9_$]+\(e\.target\)&&\(" 'pointerdown handler'
 
   # the handler's body changes between game updates, so only its opening is matched
-  $mMove = [regex]::Match($Text, 'addEventListener\("pointermove",e=>\{(?=(?:if\()?e\.button>=0&&e\.button<=2&&)')
+  $mMove = [regex]::Match($Text, 'addEventListener\("pointermove",e=>\{(?:(?=(?:if\()?e\.button>=0&&e\.button<=2&&)|(?=[A-Za-z0-9_$]+\.ctrlK=!\(!e\.ctrlKey&&!e\.metaKey\);))')
   if (-not $mMove.Success) { throw "FPS hooks: could not locate pointermove handler" }
 
   $keyAnchor = 'addEventListener("keydown",e=>{const t=e.code;if("F1"!==t)'
@@ -75,7 +76,8 @@ function Add-FirstPersonHooks {
   $Text = $Text.Replace($keyAnchor, $keyNew)
 
   $cmdOld = $mCmd.Value
-  $cmdNew = "([$cmdG,$cmdH]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command($fpsUnitFn(),$inpObj.k);_f&&($inpObj.k=_f[0],$cmdG=_f[1],$cmdH=_f[2])})(),$inpObj.ah=$cmdG,$inpObj.ar=$cmdH}$cmdClose($cmdArg),"
+  $cmdTail = $mCmd.Groups[4].Value
+  $cmdNew = "([$cmdG,$cmdH]=[$inpObj.ah,$inpObj.ar]),(()=>{const _f=window.__smmFps&&window.__smmFps.command&&window.__smmFps.command($fpsUnitFn(),$inpObj.k);_f&&($inpObj.k=_f[0],$cmdG=_f[1],$cmdH=_f[2])})(),$inpObj.ah=$cmdG,$inpObj.ar=$cmdH$cmdTail"
   $Text = $Text.Replace($cmdOld, $cmdNew)
 
   $rngOld = $mRng.Value
