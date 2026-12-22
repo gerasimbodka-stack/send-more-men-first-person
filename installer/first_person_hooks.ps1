@@ -41,7 +41,8 @@ function Add-FirstPersonHooks {
   $cmdArg     = $mCmd.Groups[5].Value
   $bitsObj    = $mBits.Groups[2].Value
 
-  $mInpFn = Find-Near $Text "$inpObj.on&&" 40 40 "const ([A-Za-z0-9_$]+)=\(\)=>$inpObj\.on&&[A-Za-z0-9_$]+\(\)&&" 'fpsInput helper'
+  $inpEsc = [regex]::Escape($inpObj)
+  $mInpFn = Find-Near $Text "$inpObj.on&&" 40 40 "const ([A-Za-z0-9_$]+)=\(\)=>$inpEsc\.on&&[A-Za-z0-9_$]+\(\)&&" 'fpsInput helper'
   $fpsInputFn = $mInpFn.Groups[1].Value
 
   $mAxe = Find-Near $Text "$fpsInputFn()&&!" 45 45 "function ([A-Za-z0-9_$]+)\(e\)\{if\($fpsInputFn\(\)&&![A-Za-z0-9_$]+\(e\.target\)&&\(" 'pointerdown handler'
