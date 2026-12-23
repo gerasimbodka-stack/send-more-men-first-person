@@ -157,6 +157,7 @@ function Add-Soldier3DHooks {
   $patterns = @{
     sprite = "($n)\(($n),($n),($n),($n)\.uv,($n),\6,\.5,\(($n)-($n)\)/\7,0,($n),($n),($n),"
     sprite1121 = "($n)\(($n),($n),($n),($n)\.uv,($n),\.5,\(($n)-($n)\)/\7,($n),($n),($n),($n),($n)\)"
+    sprite1126 = "($n)\(($n),($n),($n),($n)\.uv,($n),\.5,($n),($n),($n),($n),($n),($n)\)"
     buffers = "const $n=$n,$n=$n\(this\),$n=($n)\(($n)\),$n=\1\(($n)\),$n=\1\(($n)\);"
     head = ";($n)\(($n),($n)\.head\[0\],\3\.head\[1\],"
     shield = "\(($n)\(($n),($n)\.sh\[0\],\3\.sh\[1\],($n),($n),this\.off,"
@@ -165,7 +166,7 @@ function Add-Soldier3DHooks {
   }
   $m = @{}
   foreach ($key in $patterns.Keys) {
-    if ($key -eq 'sprite' -or $key -eq 'sprite1121') { continue }
+    if ($key -eq 'sprite' -or $key -eq 'sprite1121' -or $key -eq 'sprite1126') { continue }
     $m[$key] = [regex]::Match($Text, $patterns[$key])
     if (-not $m[$key].Success) {
       Write-Host "[WARN] 3D soldiers do not fit this game version yet ($key). Installing without them." -ForegroundColor Yellow
@@ -175,6 +176,7 @@ function Add-Soldier3DHooks {
 
   $mSprite = [regex]::Match($Text, $patterns.sprite)
   $mSpriteNew = [regex]::Match($Text, $patterns.sprite1121)
+  $mSprite126 = [regex]::Match($Text, $patterns.sprite1126)
   if ($mSprite.Success) {
     $s = $mSprite.Groups
     $ru = $s[1].Value; $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
@@ -191,6 +193,20 @@ function Add-Soldier3DHooks {
     # skip calling RGe when the mod shows a 3D man (avoids c/0 division in RGe)
     $sprite = "(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b))||$($mSpriteNew.Value)"
     $Text = $Text.Replace($mSpriteNew.Value, $sprite)
+  } elseif ($mSprite126.Success) {
+    $s = $mSprite126.Groups
+    $x = $s[2].Value; $y = $s[3].Value; $z = $s[4].Value; $u = $s[5].Value
+    $size = $s[6].Value; $fracName = $s[7].Value
+    $r = $s[9].Value; $g = $s[10].Value; $b = $s[11].Value
+    $fEsc = [regex]::Escape($fracName)
+    $mFrac = [regex]::Match($Text, "const $fEsc=\(($n)-($n)\)/\1")
+    if (-not $mFrac.Success) {
+      Write-Host "[WARN] 3D soldiers do not fit this game version yet (cell). Installing without them." -ForegroundColor Yellow
+      return $Text
+    }
+    $ro = $mFrac.Groups[1].Value; $zh = $mFrac.Groups[2].Value
+    $sprite = "(window.__smm3d&&window.__smm3d($u,$x,$y,$z,$size,$r,$g,$b))||$($mSprite126.Value)"
+    $Text = $Text.Replace($mSprite126.Value, $sprite)
   } else {
     Write-Host "[WARN] 3D soldiers do not fit this game version yet (sprite). Installing without them." -ForegroundColor Yellow
     return $Text
