@@ -134,9 +134,10 @@ function Add-CombatHooks {
     Write-Host "[WARN] Bows and thrown weapons may not work in first person." -ForegroundColor Yellow
   }
   # the packed aim is not a distance: everything but guns (grenades above all) needs a real one
-  $aim = [regex]::Match($Text, "const a=t/1024\*$n,o=Math\.max\(1,\.25\*A\);")
+  $aim = [regex]::Match($Text, "const a=t/1024\*$n,o=Math\.max\(1,\.25\*($n)\);")
   if (-not $aim.Success) { throw "FPS hooks: could not locate the aim point" }
-  $new = $aim.Value.Replace('o=Math.max(1,.25*A)', 'o=A>=4096&&window.__smmAimRange?window.__smmAimRange(A):Math.max(1,.25*A)')
+  $rVar = $aim.Groups[1].Value
+  $new = $aim.Value.Replace("o=Math.max(1,.25*$rVar)", "o=$rVar>=4096&&window.__smmAimRange?window.__smmAimRange($rVar):Math.max(1,.25*$rVar)")
   $Text = $Text.Replace($aim.Value, $new)
   $at = $Text.IndexOf('arrowfly:.08')
   $start = if ($at -gt 0) { $Text.LastIndexOf('=(()=>{let ', $at) } else { -1 }
