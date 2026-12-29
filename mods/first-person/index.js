@@ -366,6 +366,26 @@ export function init(M) {
   const AIM_SUBDIVISIONS = 16;
   const aimHeading = angle => Math.round(angle / TAU * 1024 + 1024) % 1024;
 
+  const API = window.SMMMods?.v1 || null;
+  const hasHook = name => !!(API && Array.isArray(API.hooks) && API.hooks.includes(name));
+  const useOfficialCamera = hasHook('camera');
+  const useOfficialGround = hasHook('groundHeight');
+  const useOfficialControlled = hasHook('controlled');
+  if (API && typeof API.mod === 'function') {
+    try {
+      API.mod({ name: 'First-Person Mode', version: '2.1.0' });
+    } catch (err) {
+      console.warn('[SMM-FirstPerson] SMMMods.v1.mod() refused:', err);
+    }
+  }
+  const groundY = (x, z) => {
+    if (useOfficialGround) {
+      const gy = API.groundHeight(x, z);
+      if (Number.isFinite(gy)) return gy;
+    }
+    return M.md(x, z);
+  };
+
   function getControlledUnit() {
     const unit = M.fpsUnit?.();
     return unit?.active() ? unit : null;
@@ -374,7 +394,9 @@ export function init(M) {
   function syncLook(unit) {
     if (lookUnit !== unit) {
       lookUnit = unit;
-      yaw = Number.isFinite(unit.face) ? unit.face : 0;
+      const official = useOfficialControlled ? API.controlled() : null;
+      const face = official && Number.isFinite(official.facing) ? official.facing : unit.face;
+      yaw = Number.isFinite(face) ? face : 0;
       pitch = 0;
       shotTime = -Infinity;
       aiming = false;
@@ -436,8 +458,12 @@ export function init(M) {
     const tall = soldiers?.eyeLevel() || 1.56;
     const stance = unit.stance === 'prone' ? 0.47 : unit.stance === 'kneel' ? tall * 0.72 : tall;
     const saddle = unit.T?.mount && !unit.T.vehicle ? 0.85 : 0;
-    const y = Math.max(unit.y + stance + saddle, M.md(unit.x, unit.z) + 0.36);
-    return { x: unit.x, y, z: unit.z };
+    const official = useOfficialControlled ? API.controlled() : null;
+    const ux = official && Number.isFinite(official.x) ? official.x : unit.x;
+    const uy = official && Number.isFinite(official.y) ? official.y : unit.y;
+    const uz = official && Number.isFinite(official.z) ? official.z : unit.z;
+    const y = Math.max(uy + stance + saddle, groundY(ux, uz) + 0.36);
+    return { x: ux, y, z: uz };
   }
 
   function combatRay(unit) {
@@ -779,22 +805,20 @@ export function init(M) {
     }, { watching: true });
   }
 
-  window.__smmCamOverride = function (camera) {
-    watch();
-    if (performance.now() - seenAt > 3000) { seenAt = performance.now(); for (const m of seen) if (!m.alive || m.gone) seen.delete(m); }
-    const unit = getControlledUnit();
-    window.__smmFpsHiddenUnit = unit && camMode === 0 ? unit : null;
-    if (!unit || camMode === 2) {
-      restoreFov(camera);
-      soldiers?.update(null, null);
-      if (!unit) lookUnit = null;
-      return;
-    }
+  // Shared camera-state step (used by official SMMMods.v1.camera and legacy fallback)
+  let officialDt = null;
+  if (hasHook('frame')) {
+    API.on('frame', info => {
+      if (info && Number.isFinite(info.dt)) officialDt = Math.min(0.05, Math.max(0, info.dt));
+    });
+  }
 
+  function computeCameraView(unit, baseFov) {
     syncLook(unit);
-    if (savedFov == null) savedFov = camera.fov;
+    if (savedFov == null) savedFov = baseFov;
     const now = performance.now();
-    const dt = camTime ? Math.min(0.05, (now - camTime) / 1000) : 0;
+    const dt = officialDt != null ? officialDt : (camTime ? Math.min(0.05, (now - camTime) / 1000) : 0);
+    officialDt = null;
     camTime = now;
     if (M.fpsInput() && !menu.open) stick(dt);
     ads += ((aiming && camMode === 0 && !(unit.reload > 0) ? 1 : 0) - ads) * (1 - Math.exp(-14 * dt));
@@ -804,11 +828,7 @@ export function init(M) {
     const step = Math.floor(bobPhase / Math.PI);
     bobPhase += dt * (5.5 + speed * 1.25);
     if (bobAmount > 0.25 && Math.floor(bobPhase / Math.PI) !== step) sounds.step(unit);
-    const fov = camMode === 0 ? settings.fov * (1 - 0.34 * ads) : 62;
-    if (Math.abs(camera.fov - fov) > 0.05) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    }
+    const fov = camMode === 0 ? clamp(settings.fov * (1 - 0.34 * ads), 1, 170) : 62;
 
     const { x, y, z } = eye(unit);
     const fx = Math.cos(yaw) * Math.cos(pitch);
@@ -821,15 +841,51 @@ export function init(M) {
       // the kick only moves the picture: the aim the simulation uses stays where the mouse put it
       const up = fy + kick * 0.045;
       const px = x - Math.sin(yaw) * side, pz = z + Math.cos(yaw) * side;
-      camera.position.set(px, y + lift, pz);
-      camera.lookAt(px + fx, y + lift + up, pz + fz);
-    } else {
-      const cx = x - fx * 4.6 - Math.sin(yaw) * 0.9;
-      const cz = z - fz * 4.6 + Math.cos(yaw) * 0.9;
-      camera.position.set(cx, Math.max(y + 1.1 - fy * 1.8, M.md(cx, cz) + 1.2), cz);
-      camera.lookAt(x + fx * 18, y + fy * 10, z + fz * 18);
+      return { x: px, y: y + lift, z: pz, targetX: px + fx, targetY: y + lift + up, targetZ: pz + fz, fov };
     }
-    camera.updateMatrixWorld();
+    const cx = x - fx * 4.6 - Math.sin(yaw) * 0.9;
+    const cz = z - fz * 4.6 + Math.cos(yaw) * 0.9;
+    return {
+      x: cx,
+      y: Math.max(y + 1.1 - fy * 1.8, groundY(cx, cz) + 1.2),
+      z: cz,
+      targetX: x + fx * 18,
+      targetY: y + fy * 10,
+      targetZ: z + fz * 18,
+      fov,
+    };
+  }
+
+  if (useOfficialCamera) {
+    API.camera(cam => {
+      const unit = getControlledUnit();
+      if (!unit || camMode === 2) return;
+      return computeCameraView(unit, cam.fov);
+    });
+  }
+
+  window.__smmCamOverride = function (camera) {
+    watch();
+    if (performance.now() - seenAt > 3000) { seenAt = performance.now(); for (const m of seen) if (!m.alive || m.gone) seen.delete(m); }
+    const unit = getControlledUnit();
+    window.__smmFpsHiddenUnit = unit && camMode === 0 ? unit : null;
+    if (!unit || camMode === 2) {
+      restoreFov(camera);
+      soldiers?.update(null, null);
+      if (!unit) lookUnit = null;
+      return;
+    }
+
+    if (!useOfficialCamera) {
+      const view = computeCameraView(unit, camera.fov);
+      if (Math.abs(camera.fov - view.fov) > 0.05) {
+        camera.fov = view.fov;
+        camera.updateProjectionMatrix();
+      }
+      camera.position.set(view.x, view.y, view.z);
+      camera.lookAt(view.targetX, view.targetY, view.targetZ);
+      camera.updateMatrixWorld();
+    }
     soldiers?.update(settings.soldiers ? camera : null, camMode === 0 ? unit : null);
   };
 
@@ -946,5 +1002,5 @@ export function init(M) {
   }
 
   requestAnimationFrame(tickHud);
-  console.log('[SMM-FirstPerson] True FPS hook ready! Take a soldier with [F], then [V] cycles cameras.');
+  console.log(`[SMM-FirstPerson] v2.1.0 ready (SMMMods.v1 camera=${useOfficialCamera}, groundHeight=${useOfficialGround}, controlled=${useOfficialControlled}). Take a soldier with [F], then [V] cycles cameras.`);
 }

@@ -1,6 +1,6 @@
 {
   "name": "First-Person Mode Mod Loader",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "mods": [
     {
       "id": "first-person",
